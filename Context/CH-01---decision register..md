@@ -1,0 +1,168 @@
+# CHURCH ERP
+## Master Design Decisions Register
+
+**Document ID:** CH-01  
+**Version:** 1.0  
+**Status:** Consolidated planning baseline  
+**Market:** Zambia first  
+**Purpose:** Record confirmed decisions, recommended defaults, and unresolved decisions governing the design and implementation of CHURCH ERP.
+
+## 1. Purpose
+
+This register is the central reference for significant product, architectural, security, commercial, and operational decisions. It prevents conflicting assumptions from being introduced as the project moves from planning to implementation.
+
+A decision is considered confirmed only where the project history supports it. Recommended defaults remain subject to validation where necessary.
+
+## 2. Product and Commercial Direction
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-001 | Build a commercial Church ERP SaaS product. | Confirmed |
+| DEC-002 | Target Zambia first, with potential expansion to broader markets. | Confirmed |
+| DEC-003 | Support independent churches, multi-branch churches, denominations, and configurable organizational structures. | Confirmed |
+| DEC-004 | Start with shared multi-tenant SaaS; consider dedicated deployments later if justified. | Confirmed |
+| DEC-005 | Exclude church financial management from the current MVP. Platform subscription administration remains in scope. | Confirmed |
+| DEC-006 | Use phased delivery rather than attempting to implement every ERP module at launch. | Confirmed |
+| DEC-007 | Validate subscription prices, plan limits, trial duration, and billing terms before commercial commitment. | Open |
+
+## 3. Organizational and Tenant Model
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-008 | Represent organizational hierarchy separately from authorization. | Confirmed |
+| DEC-009 | A hierarchy relationship alone must not grant unrestricted access to subordinate churches' records. | Confirmed |
+| DEC-010 | Subscription coverage and payment authority are separate from permissions to access church data. | Confirmed |
+| DEC-011 | A user account may have authorized assignments in multiple organizations. | Confirmed |
+| DEC-012 | Tenant boundaries must reflect genuine governance and data-isolation requirements, not simply the displayed organizational hierarchy. | Confirmed |
+| DEC-013 | Final tenant-boundary rules and exceptional cross-tenant workflows must be documented before implementation. | Requires detailed specification |
+
+## 4. Membership and Identity
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-014 | Account registration does not automatically establish formal church membership. | Confirmed |
+| DEC-015 | Self-registration creates a pending membership request that requires authorized review. | Confirmed |
+| DEC-016 | Use a platform-generated person identifier and allow church-specific membership numbers. | Confirmed |
+| DEC-017 | Potential duplicate records require human review; do not automatically merge based on matching personal details. | Confirmed |
+| DEC-018 | Formal membership must be distinguished from attendance, visiting, volunteering, and ministry participation. | Confirmed |
+| DEC-019 | The current membership policy permits one primary formal congregation at a time. | Confirmed baseline |
+| DEC-020 | Exact membership invariants, exceptions, and concurrency controls must be specified before implementation. | Requires detailed specification |
+| DEC-021 | Transfers must preserve relevant history and follow authorized workflows. | Confirmed |
+| DEC-022 | Cross-church transfers must disclose only the information necessary for the approved process. | Confirmed |
+
+## 5. Authorization and Governance
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-023 | Use role-based access control with permissions scoped by organization, action, and sensitivity. | Confirmed |
+| DEC-024 | Support predefined roles and controlled customization where approved. | Confirmed |
+| DEC-025 | Enforce authorization in the backend; frontend visibility is not a security control. | Confirmed |
+| DEC-026 | Separate platform operations, church administration, denominational oversight, billing authority, and technical support. | Confirmed |
+| DEC-027 | Privileged roles require stronger authentication, including MFA. | Confirmed |
+| DEC-028 | Exceptional platform support access must be limited, justified, auditable, and revocable. | Confirmed principle; detailed policy open |
+| DEC-029 | Final role-permission assignments must be reconciled against actual workflows. | Open |
+
+## 6. Technical Architecture
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-030 | Frontend: Next.js and TypeScript. | Confirmed |
+| DEC-031 | Backend: NestJS and TypeScript. | Confirmed |
+| DEC-032 | Primary database: PostgreSQL. | Confirmed |
+| DEC-033 | Use a modular monolith rather than microservices for the initial release. | Confirmed |
+| DEC-034 | Build a responsive web application/PWA first. | Confirmed |
+| DEC-035 | Design the API for a future dedicated React Native application using Expo and TypeScript. | Confirmed |
+| DEC-036 | Flutter is excluded from the current mobile direction. | Confirmed |
+| DEC-037 | Prisma is the provisional ORM choice. | Provisional |
+| DEC-038 | Use a versioned REST/JSON API, with `/api/v1` as the proposed initial prefix. | Proposed baseline |
+| DEC-039 | Validate PostgreSQL row-level security, Prisma, transactions, and connection-pooling behavior before relying on them in production. | Mandatory validation |
+
+## 7. Security and Data Protection
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-040 | Tenant isolation is a release-blocking security requirement. | Confirmed |
+| DEC-041 | Use server-side authorization, scoped queries, database constraints, and PostgreSQL RLS as appropriate layers of defense. | Confirmed design direction |
+| DEC-042 | Use secure password storage, server-managed sessions, recovery controls, rate limiting, and MFA for privileged roles. | Confirmed design direction |
+| DEC-043 | Maintain protected business audit records for important actions. | Confirmed |
+| DEC-044 | Keep secrets out of source control, frontend bundles, and logs. | Confirmed |
+| DEC-045 | Apply least privilege to staff, support personnel, integrations, and database access. | Confirmed |
+| DEC-046 | Verify the applicable Zambian data-protection and data-residency requirements before production deployment. | Mandatory release gate |
+| DEC-047 | Production hosting and backup locations must be validated against the applicable legal requirements. | Open until verified |
+
+## 8. Hosting and Operations
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-048 | Begin with a secured VPS for development and a controlled initial pilot. | Confirmed direction |
+| DEC-049 | Preserve portability toward managed application hosting and managed PostgreSQL. | Confirmed |
+| DEC-050 | Keep PostgreSQL private and externalize environment-specific configuration and secrets. | Confirmed |
+| DEC-051 | Version and review database migrations. | Confirmed |
+| DEC-052 | Maintain backups and demonstrate restoration before relying on real pilot data. | Confirmed |
+| DEC-053 | Validate production availability, recovery, retention, monitoring, and support targets against cost and risk. | Open |
+| DEC-054 | Keep background processing and file storage portable. | Confirmed design principle |
+
+## 9. Subscription and Communications
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-055 | Begin with manual payment verification and subscription administration. | Confirmed |
+| DEC-056 | Separate payment records, subscription status, entitlements, and authorization. | Confirmed |
+| DEC-057 | Use a configurable grace period followed by restricted access, while preserving records and recovery paths. | Confirmed direction |
+| DEC-058 | Do not store raw payment-card details. | Confirmed |
+| DEC-059 | Include announcements, in-app notifications, and email in the MVP communications scope. | Confirmed |
+| DEC-060 | Defer SMS, WhatsApp, push notifications, and richer messaging until separately justified. | Confirmed |
+| DEC-061 | Select providers only after validating availability, cost, security, privacy, and reliability. | Open |
+
+## 10. Development Governance
+
+| ID | Decision | Status |
+|---|---|---|
+| DEC-062 | Complete the implementation-oriented design set before substantial feature development. | Confirmed approach |
+| DEC-063 | Use automated testing and manual verification, with explicit release gates. | Confirmed |
+| DEC-064 | Treat tenant-isolation and authorization tests as mandatory. | Confirmed |
+| DEC-065 | Record material changes through documented decision and change-control processes. | Confirmed |
+| DEC-066 | Use synthetic data in ordinary development and test environments. | Confirmed direction |
+| DEC-067 | Keep church finance, payroll, advanced analytics, and dedicated deployments outside the initial MVP unless formally reconsidered. | Confirmed baseline |
+
+## 11. Outstanding Decision Register
+
+The following items require explicit closure before the relevant implementation or release milestone:
+
+1. Final tenant-boundary and cross-tenant data-sharing rules.
+2. Final role-permission matrix and delegation rules.
+3. Membership invariants, exceptions, and rejoining behavior.
+4. Transfer initiation, approval, deadlines, and escalation.
+5. Platform support-access policy.
+6. Session durations, privileged MFA scope, and recovery controls.
+7. Subscription plans, pricing, limits, trial, and grace-period values.
+8. Email and other future integration providers.
+9. Background-job and queue technology.
+10. Hosting, backup, monitoring, and disaster-recovery targets.
+11. Data retention, deletion, and data-subject request procedures.
+12. Applicable Zambian legal, regulatory, and data-residency requirements.
+
+## 12. Change Control
+
+A material decision change must record:
+
+- The existing decision and proposed replacement.
+- The reason for the change.
+- The affected requirements and documents.
+- Security, privacy, cost, and migration implications.
+- The approving decision owner.
+- The date and resulting implementation actions.
+
+No unresolved item should be represented as approved merely because it appears in a technical specification.
+
+## 13. Governing Rule
+
+Where documents appear to conflict, use the following order of review:
+
+1. Explicitly approved project decisions.
+2. CH-01 decision register.
+3. Product requirements and MVP scope.
+4. Detailed architecture, workflow, security, and interface specifications.
+5. Implementation backlog and individual task assumptions.
+
+A conflict must be recorded and resolved rather than silently choosing whichever document is easiest to implement.
