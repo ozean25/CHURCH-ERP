@@ -23,8 +23,9 @@ Update this file after every meaningful implementation change.
   credentials are accepted or stored.
 - Verified web lint, TypeScript checks, and the production build.
 - Added the NestJS API workspace and Prisma schema foundation under `apps/api` and `prisma`.
-- Implemented the initial tenant service, guard, controller, and async-local tenant context for scoped access checks.
-- Verified the API lint, TypeScript, and build pipeline with the current foundation in place.
+- Implemented the tenant request boundary guard and tenant HTTP endpoints for scoped request validation.
+- Strengthened Prisma tenant context handling by validating the tenant UUID and clearing the connection-scoped setting after each wrapped transaction.
+- Verified the API test, lint, TypeScript, and build pipeline with the tenant-isolation foundation in place.
 
 ## In Progress
 

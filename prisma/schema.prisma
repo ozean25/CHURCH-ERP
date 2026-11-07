@@ -1,44 +1,59 @@
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-model Organization {
-  id        String   @id @default(cuid())
-  slug      String   @unique
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  tenants   Tenant[]
-  users     User[]
+enum TenantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum OrganizationType {
+  DENOMINATION
+  CHURCH
+  CONGREGATION
+  BRANCH
+  OTHER_APPROVED_UNIT
+}
+
+enum OrganizationStatus {
+  PENDING_SETUP
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  CLOSED
+  SEPARATION_PENDING
 }
 
 model Tenant {
-  id             String       @id @default(cuid())
-  name           String
-  slug           String       @unique
-  status         String       @default("active")
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id])
-  users          User[]
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id            String             @id @default(uuid()) @db.Uuid
+  name          String
+  status        TenantStatus       @default(PENDING)
+  organizations Organization[]
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("tenants")
 }
 
-model User {
-  id             String       @id @default(cuid())
-  email          String       @unique
-  firstName      String?
-  lastName       String?
-  role           String       @default("member")
-  tenantId       String
-  tenant         Tenant       @relation(fields: [tenantId], references: [id])
-  organizationId  String?
-  organization   Organization? @relation(fields: [organizationId], references: [id])
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+model Organization {
+  id        String             @id @default(uuid()) @db.Uuid
+  tenantId  String             @map("tenant_id") @db.Uuid
+  name      String
+  type      OrganizationType
+  status    OrganizationStatus @default(PENDING_SETUP)
+  timezone  String             @default("Africa/Lusaka")
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([id, tenantId], map: "organizations_id_tenant_id_key")
+  @@index([tenantId, status], map: "organizations_tenant_id_status_idx")
+  @@map("organizations")
 }

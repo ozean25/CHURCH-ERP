@@ -1,44 +1,26 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
-import { TenantService } from './tenant.service';
-
-export const TENANT_HEADER = 'x-tenant-id';
+import { getTenantIdFromRequest, TenantRequestLike } from './tenant-context';
 
 @Injectable()
 export class TenantGuard implements CanActivate {
-  constructor(private readonly tenantService: TenantService) {}
-
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request & { tenantId?: string; organizationId?: string }>();
-    const tenantId = this.getTenantIdFromHeader(request.headers[TENANT_HEADER]);
+  canActivate(context: ExecutionContext): boolean {
+    const request = context
+      .switchToHttp()
+      .getRequest<TenantRequestLike & { tenantId?: string }>();
+    const tenantId = getTenantIdFromRequest(request);
 
     if (!tenantId) {
-      throw new UnauthorizedException('Missing tenant context');
+      throw new UnauthorizedException(
+        'Tenant context is required for this request.',
+      );
     }
 
-    const tenant = await this.tenantService.getTenant(tenantId);
-
-    if (!tenant || tenant.status !== 'active') {
-      throw new ForbiddenException('Tenant access denied');
-    }
-
-    request.tenantId = tenant.id;
-    request.organizationId = tenant.organizationId;
-
+    request.tenantId = tenantId;
     return true;
-  }
-
-  private getTenantIdFromHeader(value: string | string[] | undefined): string | undefined {
-    if (Array.isArray(value)) {
-      return value[0];
-    }
-
-    return value;
   }
 }

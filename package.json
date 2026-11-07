@@ -16,11 +16,19 @@
     "lint:api": "npm run lint --workspace @church-erp/api",
     "typecheck:api": "npm run typecheck --workspace @church-erp/api",
     "prisma:generate": "npm run prisma:generate --workspace @church-erp/api",
-    "prisma:migrate": "npm run prisma:migrate --workspace @church-erp/api"
+    "prisma:validate": "npm run prisma:validate --workspace @church-erp/api",
+    "db:migrate:dev": "npm run prisma:migrate:dev --workspace @church-erp/api",
+    "db:migrate:deploy": "npm run prisma:migrate:deploy --workspace @church-erp/api"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1"
+  },
+  "overrides": {
+    "multer": "2.5.0"
+  },
+  "dependencies": {
+    "estree-walker": "^3.0.3"
   }
 }

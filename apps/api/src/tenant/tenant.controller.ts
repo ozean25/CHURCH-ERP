@@ -1,31 +1,25 @@
-import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
-import { TenantGuard } from './tenant.guard';
+import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Request } from 'express';
 import { TenantService } from './tenant.service';
+import { TenantGuard } from './tenant.guard';
+
+type TenantRequest = Request & {
+  tenantId?: string;
+};
 
 @Controller('tenants')
-@UseGuards(TenantGuard)
 export class TenantController {
   constructor(private readonly tenantService: TenantService) {}
 
-  @Get()
-  getTenants(
-    @Query('organizationId') organizationId?: string,
-    @Req() request?: Request & { organizationId?: string },
-  ) {
-    const effectiveOrgId = organizationId ?? request?.organizationId;
-    return this.tenantService.listTenants(effectiveOrgId);
+  @UseGuards(TenantGuard)
+  @Get(':tenantId')
+  getTenant(@Req() request: TenantRequest) {
+    return this.tenantService.getTenant(request.tenantId!);
   }
 
-  @Get(':tenantId')
-  getTenant(
-    @Param('tenantId') tenantId: string,
-    @Req() request?: Request & { tenantId?: string },
-  ) {
-    if (request?.tenantId && request.tenantId !== tenantId) {
-      return { error: 'Tenant context mismatch', requestedTenantId: tenantId, activeTenantId: request.tenantId };
-    }
-
-    return this.tenantService.getTenant(tenantId) ?? { error: 'Tenant not found', tenantId };
+  @UseGuards(TenantGuard)
+  @Get(':tenantId/organizations')
+  listOrganizations(@Req() request: TenantRequest) {
+    return this.tenantService.listOrganizations(request.tenantId!);
   }
 }
