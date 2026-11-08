@@ -294,23 +294,26 @@ The exact tables and relationships must follow CH-04. These are logical entities
 
 ### Tasks
 
-- [ ] Implement account registration.
-- [ ] Implement secure password storage using a maintained Argon2id implementation.
-- [ ] Implement email verification.
-- [ ] Implement sign-in and sign-out.
-- [ ] Implement password recovery.
-- [ ] Implement verified email changes.
-- [ ] Implement progressive login throttling.
-- [ ] Use generic recovery responses to reduce account enumeration.
-- [ ] Implement server-managed sessions.
-- [ ] Configure secure cookies and CSRF protection where applicable.
-- [ ] Implement session revocation.
-- [ ] Implement privileged-user MFA using the approved initial method.
-- [ ] Record security-relevant audit events.
+- [x] Implement public account registration with no default organization or permission assignment.
+- [x] Implement secure password storage using a maintained Argon2id implementation.
+- [x] Implement single-use, expiring email verification.
+- [x] Rate-limit public registration and verification completion by email/token and network signals.
+- [x] Implement sign-in and sign-out.
+- [x] Implement password recovery with single-use expiring links and session revocation.
+- [x] Implement verified email changes with current-password confirmation, new-address verification, and session revocation.
+- [x] Implement progressive login throttling without per-account lockout.
+- [x] Use generic recovery responses to reduce account enumeration.
+- [x] Implement server-managed sessions.
+- [x] Configure secure session cookies and session-bound CSRF protection.
+- [x] Implement session revocation on sign-out.
+- [x] Implement TOTP enrollment, encrypted secret storage, and one-time recovery codes.
+- [ ] Enforce MFA for organization owner/administrator and platform-support assignments.
+- [x] Record initial authentication security events for registration, sign-in and sign-out.
 
 ### Acceptance criteria
 
 - Email verification does not automatically establish church membership or administrative authority.
+- Public registration creates an active account only after email verification and never grants organization access.
 - Passwords and authentication tokens are never stored or logged in plaintext.
 - Password reset tokens are single use, expire, and are invalidated after use.
 - Logout invalidates the server-side session.
@@ -334,6 +337,10 @@ The exact tables and relationships must follow CH-04. These are logical entities
 - [ ] Implement platform support-access restrictions.
 - [ ] Implement least-privilege defaults.
 - [ ] Implement audit records for sensitive access changes.
+- [x] Add tenant-consistent organization-assignment persistence with row-level security.
+- [x] Add a controlled, audited first-administrator bootstrap with active-account, verified-email, MFA, and no-existing-administrator checks.
+- [x] Establish assignment-verified `organization.read` access for the explicitly allowlisted organization roles; keep all other roles and permissions denied.
+- [x] Expose available organizations to signed-in users and guard tenant reads using the verified assignment rather than a client-provided tenant ID.
 
 ### Acceptance criteria
 
@@ -378,11 +385,11 @@ The exact tables and relationships must follow CH-04. These are logical entities
 
 ### Tasks
 
-- [ ] Implement an organization selector.
-- [ ] Display only organizations to which the account has an authorized assignment.
-- [ ] Enforce organization context in the API.
-- [ ] Invalidate organization-scoped client caches after switching.
-- [ ] Reset or revalidate organization-scoped page state.
+- [x] Implement an organization selector backed by the authenticated available-organizations endpoint.
+- [x] Display only organizations to which the account has an authorized assignment.
+- [x] Enforce organization context in the API.
+- [x] Revalidate organization context on selection and cancel stale in-flight requests when switching; no organization-scoped data cache exists yet.
+- [x] Reset and revalidate organization-scoped page state after switching.
 - [ ] Test deep links and direct API requests against organization switching.
 
 ### Acceptance criteria
@@ -739,7 +746,8 @@ The exact tables and relationships must follow CH-04. These are logical entities
 - [ ] Execute the tenant-isolation test suite.
 - [ ] Execute authorization-matrix tests.
 - [ ] Test session expiration and revocation.
-- [ ] Test MFA enrollment, recovery, and enforcement.
+- [x] Test MFA enrollment, TOTP/recovery-code sign-in, replay prevention, and password-recovery preservation.
+- [ ] Test role-based MFA enforcement for privileged assignments.
 - [ ] Test rate limits and account-enumeration protections.
 - [ ] Test input validation and common web application vulnerabilities.
 - [ ] Review file uploads and download authorization.
@@ -862,7 +870,7 @@ The initial pilot should contain the following capabilities, subject to the requ
 | Capability | MVP status | Notes |
 |---|---|---|
 | Account registration and sign-in | Required | Secure sessions and email verification |
-| MFA for privileged users | Required | Exact mandatory role set to be finalized |
+| MFA for privileged users | Required | TOTP and one-time recovery codes; organization owners/administrators and platform support |
 | Organizations and congregations | Required | Tenant-aware organization model |
 | Organization switching | Required | Server-validated and cache-safe |
 | Roles and permissions | Required | Backend-enforced |
@@ -1025,7 +1033,7 @@ The following decisions should be closed in the relevant earlier documents or re
 | Transfer approval | Confirm initiation authority, source approval, deadlines, and escalation | High workflow and concurrency risk |
 | Authorization matrix | Approve final role-to-permission assignments | High security and implementation risk |
 | Support access | Define exceptional platform support access | High privacy risk |
-| MFA | Confirm mandatory role set and recovery process | High account-security risk |
+| MFA recovery | Define an audited process for users who lose both their authenticator and all recovery codes | High account-security risk |
 | Session policy | Validate proposed idle and absolute session durations | Medium-to-high security risk |
 | Hosting and data residency | Verify applicable Zambian requirements and approved locations | Production release blocker |
 | Retention and deletion | Approve data-category retention and deletion rules | Legal and privacy risk |

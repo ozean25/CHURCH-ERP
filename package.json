@@ -15,6 +15,7 @@
     "build:api": "npm run build --workspace @church-erp/api",
     "lint:api": "npm run lint --workspace @church-erp/api",
     "typecheck:api": "npm run typecheck --workspace @church-erp/api",
+    "test:api:integration": "npm run test:integration --workspace @church-erp/api",
     "prisma:generate": "npm run prisma:generate --workspace @church-erp/api",
     "prisma:validate": "npm run prisma:validate --workspace @church-erp/api",
     "db:migrate:dev": "npm run prisma:migrate:dev --workspace @church-erp/api",

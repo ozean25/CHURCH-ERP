@@ -124,6 +124,8 @@ A decision is considered confirmed only where the project history supports it. R
 | DEC-065 | Record material changes through documented decision and change-control processes. | Confirmed |
 | DEC-066 | Use synthetic data in ordinary development and test environments. | Confirmed direction |
 | DEC-067 | Keep church finance, payroll, advanced analytics, and dedicated deployments outside the initial MVP unless formally reconsidered. | Confirmed baseline |
+| DEC-068 | Persist revocable web sessions in PostgreSQL and store only a digest of each opaque session token. | Confirmed |
+| DEC-069 | Permit public account registration, but grant no organization, membership, or permissions until separate authorized workflows do so. | Confirmed |
 
 ## 11. Outstanding Decision Register
 
@@ -134,7 +136,8 @@ The following items require explicit closure before the relevant implementation 
 3. Membership invariants, exceptions, and rejoining behavior.
 4. Transfer initiation, approval, deadlines, and escalation.
 5. Platform support-access policy.
-6. Session durations, privileged MFA scope, and recovery controls.
+6. Session durations and the audited recovery procedure for accounts that lose
+   both an authenticator and all one-time recovery codes.
 7. Subscription plans, pricing, limits, trial, and grace-period values.
 8. Email and other future integration providers.
 9. Background-job and queue technology.

@@ -1,0 +1,222 @@
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { UserAccountStatus } from '@prisma/client';
+import { AuthRateLimitService } from './auth-rate-limit.service';
+import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
+import { CsrfService } from './csrf.service';
+import { MfaService } from './mfa.service';
+import { PasswordService } from './password.service';
+import { PrismaService } from '../database/prisma.service';
+import { CreatedSession, SessionService } from './session.service';
+
+const SESSION_POLICY = {
+  idleTimeoutSeconds: 30 * 60,
+  absoluteLifetimeSeconds: 7 * 24 * 60 * 60,
+};
+const LOGIN_RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
+const LOGIN_RATE_LIMIT_NETWORK = 30;
+
+@Injectable()
+export class AuthenticationService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rateLimit: AuthRateLimitService,
+    private readonly passwords: PasswordService,
+    private readonly sessions: SessionService,
+    private readonly csrf: CsrfService,
+    private readonly mfa: MfaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async login(
+    email: string,
+    password: string,
+    networkAddress: string,
+  ): Promise<CreatedSession | { mfaRequired: true; challengeToken: string }> {
+    this.csrf.assertConfigured();
+    const normalizedEmail = email.trim().toLowerCase();
+    await this.rateLimit.assertAllowed(
+      'login',
+      [{ value: `network:${networkAddress}`, limit: LOGIN_RATE_LIMIT_NETWORK }],
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    );
+    const backoffMilliseconds =
+      await this.rateLimit.getLoginBackoffMilliseconds(normalizedEmail);
+    if (backoffMilliseconds > 0) {
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, backoffMilliseconds),
+      );
+    }
+
+    const account = await this.prisma.userAccount.findUnique({
+      where: { email: normalizedEmail },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+        status: true,
+        emailVerifiedAt: true,
+        credentialVersion: true,
+      },
+    });
+
+    const passwordMatches = await this.passwords.verifyAccountPassword(
+      account?.passwordHash,
+      password,
+    );
+    if (
+      !account ||
+      account.status !== UserAccountStatus.ACTIVE ||
+      !account.emailVerifiedAt ||
+      !passwordMatches
+    ) {
+      await this.rateLimit.recordLoginFailure(normalizedEmail);
+      await this.audit.record({
+        eventType: AUTH_AUDIT_EVENT.LOGIN_FAILED,
+        targetType: account ? 'user_account' : null,
+        targetId: account?.id ?? null,
+      });
+      throw new UnauthorizedException('Invalid email or password.');
+    }
+
+    if (await this.mfa.isEnabled(account.id)) {
+      return this.mfa.createLoginChallenge(
+        account.id,
+        account.credentialVersion,
+      );
+    }
+
+    return this.createAuthenticatedSession(account);
+  }
+
+  async completeMfaLogin(
+    challengeToken: string,
+    code: string,
+    networkAddress: string,
+  ): Promise<CreatedSession> {
+    this.csrf.assertConfigured();
+    const verifiedChallenge = await this.mfa.completeLoginChallenge(
+      challengeToken,
+      code,
+      networkAddress,
+    );
+    if (!verifiedChallenge) {
+      throw new UnauthorizedException('Invalid authenticator code.');
+    }
+
+    const account = await this.prisma.userAccount.findUnique({
+      where: { id: verifiedChallenge.userAccountId },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+        status: true,
+        emailVerifiedAt: true,
+        credentialVersion: true,
+      },
+    });
+    if (
+      !account ||
+      account.credentialVersion !== verifiedChallenge.credentialVersion ||
+      !this.isActiveAccount(account)
+    ) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+    return this.createAuthenticatedSession(account);
+  }
+
+  private async createAuthenticatedSession(account: {
+    id: string;
+    email: string;
+    passwordHash: string;
+    status: UserAccountStatus;
+    emailVerifiedAt: Date | null;
+    credentialVersion: number;
+  }): Promise<CreatedSession> {
+    const session = await this.sessions.createSession(account.id, SESSION_POLICY);
+
+    try {
+      const authenticationRecorded = await this.prisma.userAccount.updateMany({
+        where: {
+          id: account.id,
+          email: account.email,
+          passwordHash: account.passwordHash,
+          credentialVersion: account.credentialVersion,
+          status: UserAccountStatus.ACTIVE,
+          emailVerifiedAt: { not: null },
+        },
+        data: { lastAuthenticatedAt: new Date() },
+      });
+      if (authenticationRecorded.count !== 1) {
+        await this.rateLimit.recordLoginFailure(account.email);
+        await this.audit.record({
+          eventType: AUTH_AUDIT_EVENT.LOGIN_FAILED,
+          targetType: 'user_account',
+          targetId: account.id,
+        });
+        throw new UnauthorizedException('Invalid email or password.');
+      }
+      await this.audit.record({
+        eventType: AUTH_AUDIT_EVENT.LOGIN_SUCCEEDED,
+        actorAccountId: account.id,
+        targetType: 'user_account',
+        targetId: account.id,
+      });
+      await this.rateLimit.clearLoginFailures(account.email);
+    } catch (error) {
+      await this.sessions.revokeSession(session.token);
+      throw error;
+    }
+
+    return session;
+  }
+
+  private isActiveAccount(account: {
+    status: UserAccountStatus;
+    emailVerifiedAt: Date | null;
+  }): boolean {
+    return (
+      account.status === UserAccountStatus.ACTIVE &&
+      account.emailVerifiedAt !== null
+    );
+  }
+
+  async logout(userAccountId: string, sessionToken: string): Promise<void> {
+    if (!(await this.sessions.revokeSession(sessionToken))) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+
+    await this.audit.record({
+      eventType: AUTH_AUDIT_EVENT.LOGOUT_SUCCEEDED,
+      actorAccountId: userAccountId,
+      targetType: 'user_account',
+      targetId: userAccountId,
+    });
+  }
+
+  async getAuthenticatedAccount(userAccountId: string) {
+    const account = await this.prisma.userAccount.findUnique({
+      where: { id: userAccountId },
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        emailVerifiedAt: true,
+        mfaCredential: { select: { enabledAt: true } },
+      },
+    });
+    if (
+      !account ||
+      account.status !== UserAccountStatus.ACTIVE ||
+      !account.emailVerifiedAt
+    ) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+    return {
+      id: account.id,
+      email: account.email,
+      emailVerified: true,
+      mfaEnabled: account.mfaCredential?.enabledAt !== null &&
+        account.mfaCredential?.enabledAt !== undefined,
+    };
+  }
+}

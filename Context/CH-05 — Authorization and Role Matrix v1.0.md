@@ -526,6 +526,25 @@ Tests must verify that unauthorized operations fail safely and do not disclose s
 | AUTH-09 | Role lifecycle | Define handling of disabled roles and users holding those roles |
 | AUTH-10 | Future finance segregation of duties | Define before church finance is implemented |
 
+## 17.1 Implemented Foundation (Not Final Policy Approval)
+
+The current implementation establishes organization-assignment persistence,
+tenant-consistent assignment ownership, row-level security, authenticated
+organization selection, and assignment-verified tenant reads. It deliberately
+implements only `organization.read` for `ORGANIZATION_ADMINISTRATOR`,
+`PASTOR_CHURCH_LEADER`, and `READ_ONLY_AUDITOR`. This narrow allowlist is an
+implementation boundary, not approval of the complete role-to-permission
+matrix above; all other roles and permissions remain denied.
+
+First-administrator provisioning is available only through a controlled,
+audited operator bootstrap. It requires an active, email-verified account with
+MFA enabled, an active organization and tenant, and no existing active
+organization administrator. The bootstrap revokes the target account's active
+sessions. General assignment creation, delegation, revocation, platform
+support access, permission-cache invalidation, and role-based MFA enforcement
+remain unimplemented. Protected member and business-data operations remain
+unavailable.
+
 # 18. Acceptance Criteria
 
 The authorization design is ready for implementation when:

@@ -1,0 +1,55 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+
+export const AUTH_AUDIT_EVENT = {
+  LOGIN_FAILED: 'authentication.login.failed',
+  LOGIN_SUCCEEDED: 'authentication.login.succeeded',
+  LOGOUT_SUCCEEDED: 'authentication.logout.succeeded',
+  EMAIL_CHANGE_COMPLETED: 'authentication.email_change.completed',
+  EMAIL_CHANGE_FAILED: 'authentication.email_change.failed',
+  PASSWORD_RECOVERY_COMPLETED: 'authentication.password_recovery.completed',
+  MFA_ENROLLMENT_STARTED: 'authentication.mfa.enrollment_started',
+  MFA_ENROLLMENT_COMPLETED: 'authentication.mfa.enrollment_completed',
+  MFA_ENROLLMENT_FAILED: 'authentication.mfa.enrollment_failed',
+  MFA_LOGIN_FAILED: 'authentication.mfa.login_failed',
+  MFA_RECOVERY_CODE_USED: 'authentication.mfa.recovery_code_used',
+  REGISTRATION_COMPLETED: 'authentication.registration.completed',
+} as const;
+
+export type AuthAuditEvent =
+  (typeof AUTH_AUDIT_EVENT)[keyof typeof AUTH_AUDIT_EVENT];
+
+export type AuditEventInput = {
+  eventType: AuthAuditEvent;
+  tenantId?: string | null;
+  organizationId?: string | null;
+  actorAccountId?: string | null;
+  targetType?: string | null;
+  targetId?: string | null;
+  correlationId?: string | null;
+};
+
+@Injectable()
+export class AuditService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async record(
+    event: AuditEventInput,
+    transaction?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const writer = transaction ?? this.prisma;
+    await writer.auditEvent.create({
+      data: {
+        eventType: event.eventType,
+        tenantId: event.tenantId ?? null,
+        organizationId: event.organizationId ?? null,
+        actorAccountId: event.actorAccountId ?? null,
+        targetType: event.targetType ?? null,
+        targetId: event.targetId ?? null,
+        correlationId: event.correlationId ?? null,
+      },
+      select: { id: true },
+    });
+  }
+}

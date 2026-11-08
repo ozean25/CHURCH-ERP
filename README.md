@@ -5,15 +5,31 @@ the product and technical specifications in [`Context/`](./Context/).
 
 ## Current development slice
 
-The public landing page and sign-in preview are presentation-only. The API and
-PostgreSQL/Prisma tenant foundation are being built, but authentication,
-organization assignments, member data, and protected workflows are not
-implemented yet.
+The public landing page, account registration and email verification are
+available. Verified accounts can sign in and out using revocable PostgreSQL
+sessions, HttpOnly cookies and session-bound CSRF protection. New accounts
+receive no organization, membership, or permissions. Organization assignments
+and assignment-verified organization reads are implemented in a deliberately
+limited scope; organization administration, member data, and protected business
+workflows are not implemented yet.
+Password recovery is available with single-use email links and revokes existing
+sessions when a reset is completed. Users can change their verified email after
+current-password confirmation and verification of the new address. Login
+applies progressive throttling without hard-locking an account. Accounts can
+enroll a TOTP authenticator with one-time recovery codes; mandatory enforcement
+for privileged roles is still gated on implementing role assignments.
 
-Do not treat the current tenant-scoped database helpers as complete tenant
-authorization. Protected routes and data-bearing dashboards remain gated until
-authentication, authorization, and tenant-isolation integration tests are
-implemented and passing.
+Tenant context is established only after the API verifies an active
+organization assignment and active organization and tenant. Protected tenant
+reads require an authenticated session and an organization selector; a
+client-supplied tenant ID is never authorization. PostgreSQL row-level security
+and integration tests provide additional tenant isolation. The current policy
+grants only `organization.read` to organization administrators, pastors/church
+leaders, and read-only auditors. This is not the final role matrix and does not
+enable member or other business-data access. Sessions, email verification,
+password recovery, and email-change challenges are stored in PostgreSQL;
+opaque authentication tokens are stored as SHA-256 digests. Passwords use
+Argon2id.
 
 ## Requirements
 
@@ -31,23 +47,144 @@ Open `http://localhost:3000`.
 
 ## Configure the API and database
 
-1. Create a dedicated PostgreSQL database named `church_erp`.
-2. Using a database administrator, provision the migration and runtime roles
-   with `prisma/roles.sql`. Set both role passwords interactively with
-   PostgreSQL's `\password` command or through your secret manager; do not put
-   real credentials in source control.
-3. Copy `.env.example` to `.env` and set `DATABASE_URL` to the restricted
-   `church_erp_runtime` login. Set `DIRECT_DATABASE_URL` to the separate
-   `church_erp_migrator` login only when configuring Prisma's migration
-   connection in deployment tooling.
-4. Apply migrations with `npm run db:migrate:deploy`.
-5. Start the API with `npm run dev:api`. The health endpoint is
-   `http://localhost:4000/api/v1/health`.
+1. Run `.\scripts\setup-local-postgres.ps1` from PowerShell. The script prompts
+   for the local PostgreSQL administrator password without echoing it, creates
+   `church_erp` and `church_erp_test`, generates separate migrator/runtime role
+   passwords, authentication rate-limit, CSRF, and MFA encryption secrets,
+   and writes them to the ignored, user-permission-restricted `.env`.
+   Credentials are not printed.
+2. Run `.\scripts\validate-local.ps1`. It generates the Prisma client, applies
+   migrations to both local databases with the migrator role, runs Prisma
+   validation, API unit and PostgreSQL isolation tests, and the web/API lint,
+   typecheck, build, and API health-startup checks. The script reads credentials
+   from `.env` without printing them.
+3. Start the API with `npm run dev:api`. The health endpoint is
+   `http://localhost:4000/api/v1/health`; dependency readiness is available at
+   `http://localhost:4000/api/v1/health/ready`.
+
+To enable registration requests, configure `SMTP_URL`, `EMAIL_FROM`, and
+`PUBLIC_APP_URL` in the ignored `.env`. The local PostgreSQL setup script
+generates `AUTH_RATE_LIMIT_SECRET`; the API fails closed on registration if
+that secret is missing or shorter than 32 bytes. Keep SMTP credentials and the
+rate-limit secret in a deployment secret manager outside local development.
+
+Registration is a two-step process:
+
+1. `POST /api/v1/auth/registration/request` with `{"email":"..."}` sends a
+   time-limited verification link and always returns a non-enumerating message.
+2. The recipient completes registration with
+   `POST /api/v1/auth/registration/complete`, passing the link token and a
+   password of 15-256 characters. Passwords are not silently truncated.
+
+Verification requests are rate-limited by email and network; completion is
+rate-limited by token and network. Completing registration creates only an
+account; organization and tenant access require later, separately authorized
+workflows.
 
 The runtime login must remain a non-owner, non-superuser role without
 `BYPASSRLS`. The migration connection is separate from the runtime connection.
 Production deployments should use `db:migrate:deploy`, never `migrate dev`.
 Restrict `CORS_ORIGINS` to the exact web origins that need browser access.
+The local bootstrap script is for a developer workstation only; production
+role passwords must be provisioned through the deployment secret manager.
+
+Registration, password recovery, and email-change verification require
+`SMTP_URL`, `EMAIL_FROM`, and `PUBLIC_APP_URL`. Configure them in the ignored
+`.env`; the API fails closed for registration until an email transport is
+configured. Recovery requests always return a generic response to avoid
+account enumeration; delivery failures are logged without exposing account
+status. The local setup script generates separate `AUTH_RATE_LIMIT_SECRET` and
+`CSRF_SECRET` values (at least 32 bytes) and a 32-byte base64url
+`MFA_ENCRYPTION_KEY`. Provision all three as secrets in deployed environments.
+Keep the MFA key stable and backed up securely: losing or rotating it without
+re-encrypting enrolled secrets prevents MFA sign-in. Do not commit or log it.
+
+Sign-in endpoints are `POST /api/v1/auth/login`,
+`GET /api/v1/auth/session`, and `POST /api/v1/auth/logout`. Browser requests
+must use credentials; the login response returns a CSRF token for the
+`X-CSRF-Token` header on logout. The API requires an allowed `Origin` on
+login and logout, and invalid or expired server-side sessions are rejected.
+Session and CSRF cookies are `SameSite=Lax`, path-scoped to `/api/v1`, and
+HttpOnly is enabled for the session cookie. Both cookies are Secure in
+production. Configure exact `CORS_ORIGINS` values for the browser application.
+Sign-in is rate-limited by network and applies a HMAC-keyed progressive delay
+per normalized email after failed attempts (100 ms up to a 2-second cap). The
+delay resets after successful sign-in or a 15-minute failure window; accounts
+are not hard-locked by failed passwords.
+
+Authenticator setup is available from the signed-in account panel. It requires
+the current password and session-bound CSRF protection. TOTP secrets are
+encrypted with AES-256-GCM before storage; accepted time steps cannot be reused.
+Successful setup displays ten one-time recovery codes, stored only as SHA-256
+digests. MFA login challenges expire after five minutes and accept either a
+valid TOTP code or an unused recovery code. Password recovery and verified
+email changes invalidate pending MFA login challenges; password recovery does
+not disable MFA. The API provides MFA enrollment and login endpoints under
+`/api/v1/auth/mfa/` and `/api/v1/auth/login/mfa`.
+
+The initial privileged MFA policy applies to organization owners/administrators
+and platform support accounts. Organization assignments now exist, but
+role-based MFA enforcement and platform-support access are not implemented;
+account enrollment and MFA sign-in alone do not enforce that policy.
+
+## Organization access foundation
+
+`GET /api/v1/tenants/available-organizations` lists active organizations for
+which the signed-in account has an active assignment. Select an organization
+for the guarded tenant read endpoints with the `x-organization-id` header.
+The API derives tenant context from the verified assignment; it never trusts a
+client-supplied tenant ID. The current endpoints are `GET
+/api/v1/tenants/current` and
+`GET /api/v1/tenants/current/organizations`.
+Only `organization.read` is currently authorized, for organization
+administrators, pastors/church leaders, and read-only auditors. All other roles
+and unimplemented business data remain denied.
+
+The first organization administrator can be provisioned only through the
+controlled operator bootstrap. For local development, after migrations have
+been applied, enter the IDs and operator identity when prompted:
+
+```powershell
+$userAccountId = Read-Host "Verified MFA account UUID"
+$organizationId = Read-Host "Active organization UUID"
+$operatorName = Read-Host "Operator identity"
+.\scripts\bootstrap-first-organization-admin.ps1 `
+  -UserAccountId $userAccountId `
+  -OrganizationId $organizationId `
+  -OperatorName $operatorName
+```
+
+The target account must be active, email-verified, and enrolled in MFA; the
+organization and tenant must be active; and no active organization
+administrator may already exist. The operation records an audit event and
+revokes the target account's current sessions, so that administrator must sign
+in again with MFA. This is a local operator workflow, not a production
+provisioning or general assignment-management interface. Do not use it for
+production until an appropriately controlled operator process is established.
+
+Password recovery uses `POST /api/v1/auth/password-recovery/request` and
+`POST /api/v1/auth/password-recovery/complete`; the web flows are available at
+`/forgot-password` and `/reset-password`. Recovery tokens expire after 30
+minutes, are single-use, and are stored only as digests. A successful reset
+revokes all active sessions and outstanding recovery links. Invalid recovery
+links produce the same generic completion response as valid links.
+
+Signed-in users can request an email change from the sign-in page's account
+panel. The request requires the current password and the session-bound CSRF
+token; the original address remains active until the new address is verified.
+Confirmation revokes active sessions and outstanding recovery/change links.
+The API endpoints are `POST /api/v1/auth/email-change/request` and
+`POST /api/v1/auth/email-change/complete`; the verification page is
+`/verify-email-change`.
+
+API responses include an `X-Correlation-Id`. Valid UUID correlation IDs
+supplied by trusted callers are propagated; invalid values are replaced.
+Structured HTTP logs include the correlation ID, route template, status, and
+duration, but omit query strings and request bodies. The liveness route does
+not check dependencies; the readiness route returns `503` if PostgreSQL is
+unavailable. API errors use a consistent response with `statusCode`, `code`,
+`message`, and `requestId`; unhandled server errors return a generic message
+and never expose exception details.
 
 ## Validate
 
@@ -61,6 +198,33 @@ npm run typecheck:api
 npm run build:api
 ```
 
-The project is not production-ready until authentication, authorization,
-tenant-isolation integration tests, CI, backup/restore validation, and
-operational controls are complete.
+The PostgreSQL integration suite requires a dedicated `*_test` database with
+the migrations applied. `.\scripts\validate-local.ps1` configures the
+restricted `church_erp_runtime` URL for application tests and a separate
+`church_erp_migrator` URL for controlled assignment-fixture setup. Prefer that
+script for a complete local run. When invoking the suite directly, provide
+`TENANT_ISOLATION_TEST_DATABASE_URL` (runtime role) and
+`TENANT_ISOLATION_SETUP_DATABASE_URL` (migrator role, test database only),
+then run:
+
+```powershell
+npm run test:api:integration
+```
+
+The suite verifies both connection roles and refuses test databases that are
+not named with the `_test` suffix. The setup URL must never point to a
+production database.
+
+The organization-assignment migration and tenant-isolation integration suite
+have been applied and verified locally. The project is not production-ready
+until the complete role matrix, role-based MFA enforcement, assignment
+administration, CI, backup/restore validation, and operational controls are
+complete.
+
+The GitHub Actions CI workflow runs the web and API checks against disposable
+PostgreSQL databases and executes the tenant-isolation integration suite on
+pushes to `main`/`master` and on pull requests.
+It also uploads an npm dependency audit report for 14 days. The report is
+currently informational while existing advisories, including fixes that may
+require major-version upgrades, are evaluated; dependency findings do not
+silently block unrelated work.

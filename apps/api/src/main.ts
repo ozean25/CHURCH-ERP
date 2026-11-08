@@ -1,8 +1,10 @@
+import { ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.useLogger(new ConsoleLogger({ json: true }));
   const environment = globalThis.process?.env;
   const port = Number(environment?.PORT ?? 4000);
   const allowedOrigins = (environment?.CORS_ORIGINS ?? '')

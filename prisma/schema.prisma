@@ -1,6 +1,6 @@
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 generator client {
@@ -31,29 +31,222 @@ enum OrganizationStatus {
   SEPARATION_PENDING
 }
 
+enum OrganizationRole {
+  ORGANIZATION_ADMINISTRATOR
+  PASTOR_CHURCH_LEADER
+  MEMBERSHIP_SECRETARY
+  TREASURER
+  FINANCE_APPROVER
+  MINISTRY_LEADER
+  COMMUNICATIONS_OFFICER
+  READ_ONLY_AUDITOR
+  MEMBER
+}
+
+enum UserAccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
 model Tenant {
-  id            String             @id @default(uuid()) @db.Uuid
+  id            String         @id @default(uuid()) @db.Uuid
   name          String
-  status        TenantStatus       @default(PENDING)
+  status        TenantStatus   @default(PENDING)
   organizations Organization[]
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  auditEvents   AuditEvent[]
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("tenants")
 }
 
+model UserAccount {
+  id                         String                      @id @default(uuid()) @db.Uuid
+  email                      String                      @unique(map: "user_accounts_email_key")
+  passwordHash               String                      @map("password_hash")
+  status                     UserAccountStatus           @default(PENDING_VERIFICATION)
+  emailVerifiedAt            DateTime?                   @map("email_verified_at") @db.Timestamptz(6)
+  lastAuthenticatedAt        DateTime?                   @map("last_authenticated_at") @db.Timestamptz(6)
+  credentialVersion          Int                         @default(0) @map("credential_version")
+  sessions                   UserSession[]
+  mfaCredential              MfaCredential?
+  mfaRecoveryCodes           MfaRecoveryCode[]
+  mfaLoginChallenges         MfaLoginChallenge[]
+  passwordRecoveryChallenges PasswordRecoveryChallenge[]
+  emailChangeChallenges      EmailChangeChallenge[]
+  auditEvents                AuditEvent[]
+  organizationAssignments   OrganizationAssignment[]
+  createdAt                  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("user_accounts")
+}
+
+model UserSession {
+  id                 String      @id @default(uuid()) @db.Uuid
+  userAccountId      String      @map("user_account_id") @db.Uuid
+  tokenHash          String      @unique(map: "user_sessions_token_hash_key") @map("token_hash") @db.Char(64)
+  idleTimeoutSeconds Int         @map("idle_timeout_seconds")
+  lastUsedAt         DateTime    @default(now()) @map("last_used_at") @db.Timestamptz(6)
+  idleExpiresAt      DateTime    @map("idle_expires_at") @db.Timestamptz(6)
+  absoluteExpiresAt  DateTime    @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt          DateTime?   @map("revoked_at") @db.Timestamptz(6)
+  userAccount        UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userAccountId, revokedAt], map: "user_sessions_account_revocation_idx")
+  @@index([idleExpiresAt], map: "user_sessions_idle_expiry_idx")
+  @@index([absoluteExpiresAt], map: "user_sessions_absolute_expiry_idx")
+  @@map("user_sessions")
+}
+
+model MfaCredential {
+  id                       String      @id @default(uuid()) @db.Uuid
+  userAccountId            String      @unique(map: "mfa_credentials_user_account_id_key") @map("user_account_id") @db.Uuid
+  encryptedSecret          String      @map("encrypted_secret")
+  enabledAt                DateTime?   @map("enabled_at") @db.Timestamptz(6)
+  lastAcceptedTotpStep     Int?        @map("last_accepted_totp_step")
+  userAccount              UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdAt                DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("mfa_credentials")
+}
+
+model MfaRecoveryCode {
+  id            String      @id @default(uuid()) @db.Uuid
+  userAccountId String      @map("user_account_id") @db.Uuid
+  codeHash      String      @unique(map: "mfa_recovery_codes_code_hash_key") @map("code_hash") @db.Char(64)
+  consumedAt    DateTime?   @map("consumed_at") @db.Timestamptz(6)
+  userAccount   UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userAccountId, consumedAt], map: "mfa_recovery_codes_account_consumed_idx")
+  @@map("mfa_recovery_codes")
+}
+
+model MfaLoginChallenge {
+  id            String      @id @default(uuid()) @db.Uuid
+  userAccountId String      @map("user_account_id") @db.Uuid
+  credentialVersion Int     @map("credential_version")
+  tokenHash     String      @unique(map: "mfa_login_challenges_token_hash_key") @map("token_hash") @db.Char(64)
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(6)
+  consumedAt    DateTime?   @map("consumed_at") @db.Timestamptz(6)
+  userAccount   UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userAccountId, expiresAt], map: "mfa_login_challenges_account_expiry_idx")
+  @@index([expiresAt], map: "mfa_login_challenges_expiry_idx")
+  @@map("mfa_login_challenges")
+}
+
+model EmailVerificationChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String
+  tokenHash  String    @unique(map: "email_verification_challenges_token_hash_key") @map("token_hash") @db.Char(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([email, expiresAt], map: "email_verification_challenges_email_expiry_idx")
+  @@index([expiresAt], map: "email_verification_challenges_expiry_idx")
+  @@map("email_verification_challenges")
+}
+
+model PasswordRecoveryChallenge {
+  id            String      @id @default(uuid()) @db.Uuid
+  userAccountId String      @map("user_account_id") @db.Uuid
+  tokenHash     String      @unique(map: "password_recovery_challenges_token_hash_key") @map("token_hash") @db.Char(64)
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(6)
+  consumedAt    DateTime?   @map("consumed_at") @db.Timestamptz(6)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAccount   UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userAccountId, expiresAt], map: "password_recovery_challenges_account_expiry_idx")
+  @@index([expiresAt], map: "password_recovery_challenges_expiry_idx")
+  @@map("password_recovery_challenges")
+}
+
+model EmailChangeChallenge {
+  id            String      @id @default(uuid()) @db.Uuid
+  userAccountId String      @map("user_account_id") @db.Uuid
+  newEmail      String      @map("new_email")
+  tokenHash     String      @unique(map: "email_change_challenges_token_hash_key") @map("token_hash") @db.Char(64)
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(6)
+  consumedAt    DateTime?   @map("consumed_at") @db.Timestamptz(6)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAccount   UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userAccountId, expiresAt], map: "email_change_challenges_account_expiry_idx")
+  @@index([expiresAt], map: "email_change_challenges_expiry_idx")
+  @@map("email_change_challenges")
+}
+
+model AuthRateLimitBucket {
+  key             String   @id @db.Char(64)
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  requestCount    Int      @map("request_count")
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "auth_rate_limit_buckets_expiry_idx")
+  @@map("auth_rate_limit_buckets")
+}
+
+model AuditEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String?       @map("tenant_id") @db.Uuid
+  organizationId String?       @map("organization_id") @db.Uuid
+  actorAccountId String?       @map("actor_account_id") @db.Uuid
+  eventType      String        @map("event_type") @db.VarChar(100)
+  targetType     String?       @map("target_type") @db.VarChar(100)
+  targetId       String?       @map("target_id")
+  correlationId  String?       @map("correlation_id") @db.Uuid
+  metadata       Json?         @db.JsonB
+  occurredAt     DateTime      @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  tenant         Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  actorAccount   UserAccount?  @relation(fields: [actorAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([tenantId, occurredAt], map: "audit_events_tenant_occurred_idx")
+  @@index([organizationId, occurredAt], map: "audit_events_organization_occurred_idx")
+  @@index([actorAccountId, occurredAt], map: "audit_events_actor_occurred_idx")
+  @@index([targetType, targetId, occurredAt], map: "audit_events_target_occurred_idx")
+  @@index([occurredAt], map: "audit_events_occurred_idx")
+  @@map("audit_events")
+}
+
 model Organization {
-  id        String             @id @default(uuid()) @db.Uuid
-  tenantId  String             @map("tenant_id") @db.Uuid
-  name      String
-  type      OrganizationType
-  status    OrganizationStatus @default(PENDING_SETUP)
-  timezone  String             @default("Africa/Lusaka")
-  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  name        String
+  type        OrganizationType
+  status      OrganizationStatus @default(PENDING_SETUP)
+  timezone    String             @default("Africa/Lusaka")
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  auditEvents AuditEvent[]
+  assignments OrganizationAssignment[]
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([id, tenantId], map: "organizations_id_tenant_id_key")
   @@index([tenantId, status], map: "organizations_tenant_id_status_idx")
   @@map("organizations")
+}
+
+model OrganizationAssignment {
+  id            String           @id @default(uuid()) @db.Uuid
+  userAccountId String           @map("user_account_id") @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  role          OrganizationRole
+  revokedAt     DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAccount   UserAccount      @relation(fields: [userAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  organization  Organization     @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([userAccountId, organizationId], map: "organization_assignments_account_organization_key")
+  @@index([tenantId, organizationId, revokedAt], map: "organization_assignments_tenant_org_revoked_idx")
+  @@map("organization_assignments")
 }

@@ -1,0 +1,18 @@
+{
+  "planHash": "51f1be97371bde5806c5772866017e8db8877a6cb88b4422bd41fd265a77dc54",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-08T15:44:47.0190795Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": false,
+  "runningStep": "setup[0]:npm",
+  "partialOutput": "",
+  "cleanupCompleted": true,
+  "result": {
+    "setupSucceeded": false,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [],
+    "executions": []
+  }
+}

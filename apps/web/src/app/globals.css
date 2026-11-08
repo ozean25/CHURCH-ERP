@@ -742,6 +742,45 @@ input {
   padding: 11px 13px;
 }
 
+.mfa-enrollment {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.mfa-enrollment h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.mfa-secret,
+.mfa-recovery-codes {
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f7f9fb;
+  padding: 12px;
+}
+
+.mfa-setup-link {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mfa-recovery-codes ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+}
+
 .login-help {
   margin: 16px 0 0;
   font-size: 12px;
@@ -1049,5 +1088,171 @@ input {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .organization-page {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse at 92% 10%, rgb(214 168 79 / 10%), transparent 30%),
+      var(--background);
+  }
+
+  .organization-header {
+    display: flex;
+    min-height: 78px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgb(255 255 255 / 92%);
+    padding: 14px max(24px, calc((100% - 1120px) / 2));
+  }
+
+  .organization-content {
+    width: min(100% - 48px, 920px);
+    margin: 0 auto;
+    padding: clamp(42px, 8vw, 88px) 0;
+  }
+
+  .organization-content h1 {
+    margin: 12px 0 8px;
+    font-size: clamp(32px, 5vw, 46px);
+    letter-spacing: -0.055em;
+    line-height: 1.1;
+  }
+
+  .organization-intro {
+    max-width: 650px;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 15px;
+  }
+
+  .organization-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+    gap: 20px;
+    margin-top: 30px;
+  }
+
+  .organization-list {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .organization-option {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-primary);
+    cursor: pointer;
+    padding: 16px;
+    text-align: left;
+  }
+
+  .organization-option[aria-pressed="true"] {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgb(35 78 112 / 10%);
+  }
+
+  .organization-option-name {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .organization-option-meta {
+    color: var(--text-secondary);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-details,
+  .organization-empty {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: clamp(20px, 4vw, 30px);
+  }
+
+  .organization-details h2,
+  .organization-empty h2 {
+    margin: 8px 0 16px;
+    font-size: 23px;
+    letter-spacing: -0.035em;
+  }
+
+  .organization-details dl {
+    display: grid;
+    gap: 0;
+    margin: 0;
+  }
+
+  .organization-details dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+    border-top: 1px solid var(--border);
+    padding: 11px 0;
+  }
+
+  .organization-details dt,
+  .organization-details dd {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .organization-details dt {
+    color: var(--text-secondary);
+  }
+
+  .organization-details dd {
+    font-weight: 700;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-empty {
+    margin-top: 28px;
+  }
+
+  .organization-empty p {
+    margin: 0 0 18px;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+
+  .organization-empty .button {
+    width: fit-content;
+  }
+
+  .organization-status {
+    margin: 14px 0 0;
+    border-left: 3px solid var(--accent);
+    background: #fbf8f0;
+    color: #4a3c20;
+    font-size: 12px;
+    line-height: 1.65;
+    padding: 11px 13px;
+  }
+
+  @media (max-width: 700px) {
+    .organization-header {
+      padding-inline: 24px;
+    }
+
+    .organization-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .organization-content {
+      width: calc(100% - 32px);
+    }
   }
 }

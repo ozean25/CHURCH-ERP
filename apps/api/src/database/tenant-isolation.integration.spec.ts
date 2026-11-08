@@ -1,0 +1,412 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import {
+  OrganizationRole,
+  PrismaClient,
+  UserAccountStatus,
+} from '@prisma/client';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrismaService } from './prisma.service';
+import { OrganizationAuthorizationService } from '../tenant/organization-authorization.service';
+
+const runtimeDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
+const setupDatabaseUrl = process.env.TENANT_ISOLATION_SETUP_DATABASE_URL;
+const integrationTestsEnabled = Boolean(runtimeDatabaseUrl);
+
+type DatabaseIdentity = {
+  role: string;
+  database_name: string;
+  bypass_rls: boolean;
+};
+
+describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () => {
+  let runtime: PrismaService | undefined;
+  let tenantIds: string[] = [];
+  let organizationIds: string[] = [];
+
+  beforeAll(async () => {
+    if (!runtimeDatabaseUrl) {
+      throw new Error('Tenant isolation test database URL is required.');
+    }
+
+    const isolatedRuntimeUrl = new URL(runtimeDatabaseUrl);
+    isolatedRuntimeUrl.searchParams.set('connection_limit', '1');
+    runtime = new PrismaService({
+      datasources: { db: { url: isolatedRuntimeUrl.toString() } },
+    });
+
+    await runtime.$connect();
+
+    const [runtimeIdentity] = await runtime.$queryRaw<DatabaseIdentity[]>`
+      SELECT current_user AS role,
+             current_database() AS database_name,
+             r.rolbypassrls AS bypass_rls
+      FROM pg_roles AS r
+      WHERE r.rolname = current_user
+    `;
+
+    if (!runtimeIdentity?.database_name.toLowerCase().endsWith('_test')) {
+      throw new Error(
+        'Tenant isolation tests require a dedicated *_test database.',
+      );
+    }
+    if (runtimeIdentity.role !== 'church_erp_runtime' || runtimeIdentity.bypass_rls) {
+      throw new Error(
+        'Tenant isolation tests must use the restricted church_erp_runtime role.',
+      );
+    }
+
+    tenantIds = [randomUUID(), randomUUID()];
+    organizationIds = [randomUUID(), randomUUID()];
+    for (let index = 0; index < tenantIds.length; index += 1) {
+      await runtime.withTenant(tenantIds[index], async (transaction) => {
+        await transaction.tenant.create({
+          data: {
+            id: tenantIds[index],
+            name: `Tenant isolation fixture ${randomUUID()}`,
+            status: 'ACTIVE',
+          },
+        });
+        await transaction.organization.create({
+          data: {
+            id: organizationIds[index],
+            tenantId: tenantIds[index],
+            name: `Organization isolation fixture ${randomUUID()}`,
+            type: 'CHURCH',
+            status: 'ACTIVE',
+          },
+        });
+      });
+    }
+  });
+
+  afterAll(async () => {
+    await runtime?.$disconnect();
+  });
+
+  it('forces row-level security on tenant-owned tables', async () => {
+    const client = runtime!;
+    const tables = await client.$queryRaw<
+      Array<{ table_name: string; enabled: boolean; forced: boolean }>
+    >`
+      SELECT c.relname AS table_name,
+             c.relrowsecurity AS enabled,
+             c.relforcerowsecurity AS forced
+      FROM pg_class AS c
+      WHERE c.oid IN (
+        '"public"."tenants"'::regclass,
+        '"public"."organizations"'::regclass,
+        '"public"."organization_assignments"'::regclass
+      )
+    `;
+
+    expect(tables).toHaveLength(3);
+    expect(tables.every((table) => table.enabled && table.forced)).toBe(true);
+  });
+
+  it('returns no tenant-owned rows when no transaction context is set', async () => {
+    const client = runtime!;
+    const tenants = await client.tenant.findMany({
+      where: { id: { in: tenantIds } },
+    });
+    const organizations = await client.organization.findMany({
+      where: { id: { in: organizationIds } },
+    });
+    const assignments = await client.organizationAssignment.findMany();
+
+    expect(tenants).toHaveLength(0);
+    expect(organizations).toHaveLength(0);
+    expect(assignments).toHaveLength(0);
+  });
+
+  it('isolates sequential transactions when reusing one pooled connection', async () => {
+    const client = runtime!;
+    const firstTenantOrganizations = await client.withTenant(
+      tenantIds[0],
+      (transaction) => transaction.organization.findMany(),
+    );
+    const secondTenantOrganizations = await client.withTenant(
+      tenantIds[1],
+      (transaction) => transaction.organization.findMany(),
+    );
+    const firstTenantAgain = await client.withTenant(
+      tenantIds[0],
+      (transaction) => transaction.organization.findMany(),
+    );
+
+    expect(firstTenantOrganizations.map(({ id }) => id)).toEqual([
+      organizationIds[0],
+    ]);
+    expect(secondTenantOrganizations.map(({ id }) => id)).toEqual([
+      organizationIds[1],
+    ]);
+    expect(firstTenantAgain.map(({ id }) => id)).toEqual([organizationIds[0]]);
+  });
+
+  it('denies cross-tenant reads and writes', async () => {
+    const client = runtime!;
+    const foreignOrganization = organizationIds[1];
+
+    await expect(
+      client.withTenant(tenantIds[0], (transaction) =>
+        transaction.organization.findUnique({
+          where: { id: foreignOrganization },
+        }),
+      ),
+    ).resolves.toBeNull();
+
+    await expect(
+      client.withTenant(tenantIds[0], (transaction) =>
+        transaction.organization.create({
+          data: {
+            tenantId: tenantIds[1],
+            name: 'Unauthorized cross-tenant organization',
+            type: 'CHURCH',
+          },
+        }),
+      ),
+    ).rejects.toThrow();
+
+    const updated = await client.withTenant(tenantIds[0], (transaction) =>
+      transaction.organization.updateMany({
+        where: { id: foreignOrganization },
+        data: { name: 'Unauthorized update' },
+      }),
+    );
+    const deleted = await client.withTenant(tenantIds[0], (transaction) =>
+      transaction.organization.deleteMany({
+        where: { id: foreignOrganization },
+      }),
+    );
+    const ownOrganizations = await client.withTenant(
+      tenantIds[0],
+      (transaction) => transaction.organization.findMany(),
+    );
+
+    expect(updated.count).toBe(0);
+    expect(deleted.count).toBe(0);
+    expect(ownOrganizations.map(({ id }) => id)).toEqual([organizationIds[0]]);
+  });
+
+  it.skipIf(!setupDatabaseUrl)(
+    'authorizes only active assignments and enforces first-admin bootstrap controls',
+    async () => {
+      const setup = new PrismaClient({
+        datasources: { db: { url: setupDatabaseUrl! } },
+      });
+      const authorization = new OrganizationAuthorizationService(runtime!);
+      const userAccountIds = [randomUUID(), randomUUID(), randomUUID()];
+      const organizationToTenant = [
+        { organizationId: organizationIds[0], tenantId: tenantIds[0] },
+        { organizationId: organizationIds[1], tenantId: tenantIds[1] },
+      ];
+      const operator = 'tenant-isolation-integration-test';
+      const scriptPath = resolve(
+        __dirname,
+        '..',
+        '..',
+        'scripts',
+        'bootstrap-first-organization-admin.ts',
+      );
+      const tsNodePath = resolve(
+        __dirname,
+        '..',
+        '..',
+        '..',
+        '..',
+        'node_modules',
+        'ts-node',
+        'dist',
+        'bin.js',
+      );
+
+      const runBootstrap = (
+        userAccountId: string,
+        organizationId: string,
+      ) =>
+        spawnSync(
+          process.execPath,
+          [
+            tsNodePath,
+            scriptPath,
+            '--user-account-id',
+            userAccountId,
+            '--organization-id',
+            organizationId,
+            '--operator',
+            operator,
+            '--confirm-first-admin',
+          ],
+          {
+            cwd: resolve(__dirname, '..', '..', '..', '..'),
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              DIRECT_DATABASE_URL: setupDatabaseUrl,
+            },
+            timeout: 30_000,
+          },
+        );
+
+      await setup.$connect();
+      try {
+        await setup.$transaction(async (transaction) => {
+          await transaction.$queryRaw`
+            SELECT set_config('app.assignment_admin', 'true', true)
+          `;
+
+          for (const { organizationId, tenantId } of organizationToTenant) {
+            await transaction.organization.update({
+              where: { id: organizationId },
+              data: { status: 'ACTIVE' },
+            });
+            await transaction.tenant.update({
+              where: { id: tenantId },
+              data: { status: 'ACTIVE' },
+            });
+          }
+
+          for (const [index, userAccountId] of userAccountIds.entries()) {
+            await transaction.userAccount.create({
+              data: {
+                id: userAccountId,
+                email: `assignment-${randomUUID()}@example.test`,
+                passwordHash: 'integration-test-hash',
+                status: UserAccountStatus.ACTIVE,
+                emailVerifiedAt: new Date(),
+              },
+            });
+            if (index < 2) {
+              await transaction.mfaCredential.create({
+                data: {
+                  userAccountId,
+                  encryptedSecret: 'integration-test-encrypted-secret',
+                  enabledAt: new Date(),
+                },
+              });
+            }
+          }
+
+          await transaction.userSession.create({
+            data: {
+              userAccountId: userAccountIds[0],
+              tokenHash: randomBytes(32).toString('hex'),
+              idleTimeoutSeconds: 900,
+              idleExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+              absoluteExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            },
+          });
+        });
+
+        const successfulBootstrap = runBootstrap(
+          userAccountIds[0],
+          organizationIds[0],
+        );
+        expect(successfulBootstrap.status, successfulBootstrap.stderr).toBe(0);
+
+        const available = await authorization.listAvailableOrganizations(
+          userAccountIds[0],
+        );
+        expect(available.map(({ id }) => id)).toEqual([organizationIds[0]]);
+
+        await expect(
+          authorization.resolveContext(userAccountIds[0], organizationIds[0]),
+        ).resolves.toMatchObject({
+          organizationId: organizationIds[0],
+          tenantId: tenantIds[0],
+          role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
+          permissions: ['organization.read'],
+        });
+        await expect(
+          authorization.resolveContext(userAccountIds[0], organizationIds[1]),
+        ).rejects.toThrow('Organization access is not authorized.');
+
+        const duplicateBootstrap = runBootstrap(
+          userAccountIds[1],
+          organizationIds[0],
+        );
+        expect(duplicateBootstrap.status).not.toBe(0);
+        expect(duplicateBootstrap.stderr).toContain(
+          'An active organization administrator already exists',
+        );
+
+        const unprotectedBootstrap = runBootstrap(
+          userAccountIds[2],
+          organizationIds[1],
+        );
+        expect(unprotectedBootstrap.status).not.toBe(0);
+        expect(unprotectedBootstrap.stderr).toContain(
+          'must be active, email-verified, and enrolled in MFA',
+        );
+
+        await setup.$transaction(async (transaction) => {
+          await transaction.$queryRaw`
+            SELECT set_config('app.assignment_admin', 'true', true)
+          `;
+          await transaction.organizationAssignment.updateMany({
+            where: {
+              userAccountId: userAccountIds[0],
+              organizationId: organizationIds[0],
+            },
+            data: { revokedAt: new Date() },
+          });
+        });
+
+        await expect(
+          authorization.resolveContext(userAccountIds[0], organizationIds[0]),
+        ).rejects.toThrow('Organization access is not authorized.');
+        await expect(
+          authorization.listAvailableOrganizations(userAccountIds[0]),
+        ).resolves.toEqual([]);
+
+        const session = await setup.userSession.findFirstOrThrow({
+          where: { userAccountId: userAccountIds[0] },
+          select: { revokedAt: true },
+        });
+        expect(session.revokedAt).not.toBeNull();
+
+        const auditEvent = await setup.auditEvent.findFirst({
+          where: {
+            eventType: 'organization.assignment.first_admin_bootstrapped',
+            organizationId: organizationIds[0],
+          },
+          select: { id: true },
+        });
+        expect(auditEvent).not.toBeNull();
+      } finally {
+        try {
+          await setup.$transaction(async (transaction) => {
+            await transaction.$queryRaw`
+              SELECT set_config('app.assignment_admin', 'true', true)
+            `;
+            await transaction.auditEvent.deleteMany({
+              where: { organizationId: { in: organizationIds } },
+            });
+            await transaction.organizationAssignment.deleteMany({
+              where: { userAccountId: { in: userAccountIds } },
+            });
+            await transaction.userSession.deleteMany({
+              where: { userAccountId: { in: userAccountIds } },
+            });
+            await transaction.mfaCredential.deleteMany({
+              where: { userAccountId: { in: userAccountIds } },
+            });
+            await transaction.organization.deleteMany({
+              where: { id: { in: organizationIds } },
+            });
+            await transaction.tenant.deleteMany({
+              where: { id: { in: tenantIds } },
+            });
+            await transaction.userAccount.deleteMany({
+              where: { id: { in: userAccountIds } },
+            });
+          });
+        } finally {
+          await setup.$disconnect();
+        }
+      }
+    },
+    120_000,
+  );
+});

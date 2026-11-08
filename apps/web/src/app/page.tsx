@@ -43,6 +43,9 @@ export default function Home() {
             Sign in
             <span aria-hidden="true">→</span>
           </Link>
+          <Link className="header-sign-in" href="/register">
+            Create account
+          </Link>
         </div>
       </header>
 
@@ -70,6 +73,9 @@ export default function Home() {
                 </a>
                 <Link className="button button-secondary" href="/login">
                   Sign in
+                </Link>
+                <Link className="button button-secondary" href="/register">
+                  Create account
                 </Link>
               </div>
               <p className="hero-footnote">

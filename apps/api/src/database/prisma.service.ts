@@ -25,18 +25,58 @@ export class PrismaService
       throw new TypeError('Tenant context must be a UUID');
     }
 
-    try {
-      return await this.$transaction(async (transaction) => {
-        await transaction.$queryRaw`
-          SELECT set_config('app.tenant_id', ${normalizedTenantId}, true)
-        `;
-
-        return operation(transaction);
-      });
-    } finally {
-      await this.$queryRaw`
-        SELECT set_config('app.tenant_id', '', true)
+    return this.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT set_config('app.tenant_id', ${normalizedTenantId}, true)
       `;
+
+      return operation(transaction);
+    });
+  }
+
+  async withUserAccount<T>(
+    userAccountId: string,
+    operation: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const normalizedUserAccountId = userAccountId.trim();
+
+    if (!TENANT_UUID_PATTERN.test(normalizedUserAccountId)) {
+      throw new TypeError('User account context must be a UUID');
     }
+
+    return this.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT set_config('app.user_account_id', ${normalizedUserAccountId}, true)
+      `;
+
+      return operation(transaction);
+    });
+  }
+
+  async withTenantAndUserAccount<T>(
+    tenantId: string,
+    userAccountId: string,
+    operation: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const normalizedTenantId = tenantId.trim();
+    const normalizedUserAccountId = userAccountId.trim();
+
+    if (!TENANT_UUID_PATTERN.test(normalizedTenantId)) {
+      throw new TypeError('Tenant context must be a UUID');
+    }
+    if (!TENANT_UUID_PATTERN.test(normalizedUserAccountId)) {
+      throw new TypeError('User account context must be a UUID');
+    }
+
+    return this.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT set_config('app.tenant_id', ${normalizedTenantId}, true)
+      `;
+      await transaction.$queryRaw`
+        SELECT set_config('app.user_account_id', ${normalizedUserAccountId}, true)
+      `;
+
+      return operation(transaction);
+    });
   }
 }

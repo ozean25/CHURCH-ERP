@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Brand, BrandMark } from "@/components/brand";
+import { LoginForm } from "./login-form";
 
 export default function LoginPage() {
   return (
@@ -16,42 +17,15 @@ export default function LoginPage() {
           <p className="section-kicker">WELCOME BACK</p>
           <h1 id="login-title">Sign in to your workspace</h1>
           <p className="login-intro">
-            Your church workspace will be here when sign-in is ready.
+            Sign in to view organizations assigned to your account.
           </p>
 
-          <form aria-describedby="login-status" className="login-form">
-            <label htmlFor="email">Email address</label>
-            <input
-              autoComplete="email"
-              disabled
-              id="email"
-              name="email"
-              placeholder="you@example.org"
-              type="email"
-            />
-
-            <label htmlFor="password">Password</label>
-            <input
-              autoComplete="current-password"
-              disabled
-              id="password"
-              name="password"
-              placeholder="Enter your password"
-              type="password"
-            />
-
-            <button className="button button-primary login-submit" disabled>
-              Sign in
-            </button>
-          </form>
-
-          <p className="login-status" id="login-status" role="status">
-            This is a visual preview. Authentication is not connected, and no
-            credentials are accepted or stored.
+          <LoginForm />
+          <p className="login-help">
+            Forgot your password? <Link href="/forgot-password">Reset it</Link>.
           </p>
           <p className="login-help">
-            Need help? Account support will be available when sign-in is
-            connected.
+            New to Church ERP? <Link href="/register">Create an account</Link>.
           </p>
         </div>
 

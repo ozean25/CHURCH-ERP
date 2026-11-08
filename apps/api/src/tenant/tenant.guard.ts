@@ -4,23 +4,49 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { getTenantIdFromRequest, TenantRequestLike } from './tenant-context';
+import {
+  OrganizationAuthorizationContext,
+  OrganizationAuthorizationService,
+} from './organization-authorization.service';
+import { AuthenticatedRequest } from '../auth/session-auth.guard';
+import { TenantRequestLike, TENANT_UUID_PATTERN } from './tenant-context';
+
+export type AuthorizedTenantRequest = AuthenticatedRequest &
+  TenantRequestLike &
+  Partial<OrganizationAuthorizationContext>;
 
 @Injectable()
 export class TenantGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  constructor(private readonly authorization: OrganizationAuthorizationService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context
       .switchToHttp()
-      .getRequest<TenantRequestLike & { tenantId?: string }>();
-    const tenantId = getTenantIdFromRequest(request);
+      .getRequest<AuthorizedTenantRequest>();
+    const userAccountId = request.authenticatedSession?.userAccountId;
+    const organizationId = request.headers['x-organization-id'];
 
-    if (!tenantId) {
+    if (!userAccountId) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+    if (
+      typeof organizationId !== 'string' ||
+      !TENANT_UUID_PATTERN.test(organizationId.trim())
+    ) {
       throw new UnauthorizedException(
-        'Tenant context is required for this request.',
+        'An authorized organization context is required.',
       );
     }
 
-    request.tenantId = tenantId;
+    const authorizedContext = await this.authorization.resolveContext(
+      userAccountId,
+      organizationId.trim(),
+    );
+
+    request.tenantId = authorizedContext.tenantId;
+    request.organizationId = authorizedContext.organizationId;
+    request.role = authorizedContext.role;
+    request.permissions = authorizedContext.permissions;
     return true;
   }
 }

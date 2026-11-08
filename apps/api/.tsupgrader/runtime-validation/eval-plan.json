@@ -3,7 +3,12 @@
   "setup": [
     {
       "command": "npm",
-      "args": ["ci"],
+      "args": [
+        "ci",
+        "--prefer-offline",
+        "--no-audit",
+        "--fund=false"
+      ],
       "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "timeoutSeconds": 900
     }
@@ -13,7 +18,13 @@
       "name": "prisma-client-generation",
       "kind": "process",
       "command": "npm",
-      "args": ["run", "prisma:generate"],
+      "args": [
+        "run",
+        "prisma:generate",
+        "--workspace",
+        "@church-erp/api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 120
@@ -22,7 +33,11 @@
       "name": "api-lint",
       "kind": "process",
       "command": "npm",
-      "args": ["run", "lint"],
+      "args": [
+        "run",
+        "lint:api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 120
@@ -31,7 +46,11 @@
       "name": "api-typecheck",
       "kind": "process",
       "command": "npm",
-      "args": ["run", "typecheck"],
+      "args": [
+        "run",
+        "typecheck:api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 120
@@ -40,7 +59,11 @@
       "name": "api-build",
       "kind": "process",
       "command": "npm",
-      "args": ["run", "build"],
+      "args": [
+        "run",
+        "build:api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 180
@@ -49,22 +72,68 @@
       "name": "prisma-schema-validation",
       "kind": "process",
       "command": "npm",
-      "args": ["run", "prisma:validate"],
+      "args": [
+        "run",
+        "prisma:validate"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "verificationMethod": "exit-code",
       "expected": "0",
-      "timeoutSeconds": 60,
-      "env": {
-        "DATABASE_URL": "postgresql://church_erp_runtime:validation-only@localhost:5432/church_erp?schema=public"
-      }
+      "timeoutSeconds": 60
     },
     {
       "name": "tests-pass",
       "kind": "process",
       "command": "npm",
-      "args": ["test"],
+      "args": [
+        "test",
+        "--workspace",
+        "@church-erp/api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
       "verificationMethod": "test-results",
       "expected": "0",
       "timeoutSeconds": 180
+    },
+    {
+      "name": "api-health-endpoint",
+      "kind": "http-probe",
+      "startCommand": "npm",
+      "startArgs": [
+        "run",
+        "start",
+        "--workspace",
+        "@church-erp/api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
+      "env": {
+        "PORT": "4148"
+      },
+      "url": "http://127.0.0.1:4148/api/v1/health",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 90
+    },
+    {
+      "name": "api-database-readiness",
+      "kind": "http-probe",
+      "startCommand": "npm",
+      "startArgs": [
+        "run",
+        "start",
+        "--workspace",
+        "@church-erp/api"
+      ],
+      "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP",
+      "env": {
+        "PORT": "4148"
+      },
+      "url": "http://127.0.0.1:4148/api/v1/health/ready",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 90
     }
-  ]
+  ],
+  "generatedAt": "2026-11-08T11:31:21Z",
+  "generatedOnPlatform": "win32"
 }

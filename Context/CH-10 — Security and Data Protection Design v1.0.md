@@ -253,24 +253,44 @@ CAPTCHA may be introduced as a supplementary control where abuse warrants it, no
 
 ## 5.5 Multi-factor authentication
 
-MFA must be mandatory for platform administrators and designated high-impact administrative roles.
-
-The initial method is TOTP-based authentication, subject to implementation and usability validation.
+MFA is mandatory for organization owners and administrators and platform support
+accounts. Ordinary members are not required to enroll for the initial release.
+The approved initial factor is TOTP using a compatible authenticator app, with
+one-time recovery codes.
 
 The implementation must provide:
 
-- Secure MFA enrollment.
-- Reauthentication before sensitive MFA changes.
-- Secure recovery procedures.
-- Revocation of sessions after recovery or suspected compromise.
-- Audit events for enrollment, removal and recovery.
-- Protection against recovery procedures that silently bypass MFA.
+- Require the current password and an authenticated, CSRF-protected session to
+  begin enrollment; verify a TOTP before enabling the factor.
+- Encrypt TOTP secrets at rest with AES-256-GCM and a deployment-managed
+  32-byte key that is never stored in the database.
+- Reject reuse of an accepted TOTP time step and rate-limit login and
+  enrollment verification.
+- Store one-time recovery codes only as digests, display them once, and audit
+  their use.
+- Use a short-lived, single-use pre-authentication challenge and create no
+  authenticated session until the second factor succeeds.
+- Invalidate pending MFA login challenges when a password is reset or the
+  verified account email changes.
+- Preserve MFA during ordinary password recovery; password recovery must not
+  silently remove or bypass the factor.
+- Keep MFA removal unavailable until an approved, audited privileged recovery
+  procedure exists.
 
-Ordinary members will not be required to use MFA in the initial release unless a later risk assessment changes the policy.
+Account enrollment and second-factor sign-in are implemented. Role-based
+enforcement remains blocked until organization assignments and platform
+support-access controls exist. Assignment workflows must reject privileged
+roles unless MFA is enabled, and protected routes must continue to fail closed
+until that enforcement is implemented and tested.
 
 ## 5.6 Session management
 
 The web application must use server-managed, revocable sessions.
+
+The initial web-session store is PostgreSQL. Generate high-entropy opaque session
+tokens, persist only their SHA-256 digests, enforce both idle and absolute
+expiration on the server, and invalidate sessions server-side on revocation.
+Never include the raw token or its digest in operational logs.
 
 Session cookies must use appropriate security attributes, including:
 
@@ -809,6 +829,14 @@ Examples include:
 
 Audit events should identify the actor, action, target, timestamp, relevant organization, outcome and reason where applicable.
 
+The initial PostgreSQL audit table records account registration completion, successful and failed sign-in, successful sign-out, completed password recovery, and completed or password-rejected email changes. Registration, password recovery, and verified email changes are committed atomically with their account changes. A successful sign-in is not returned if its audit write fails; the newly created session is revoked. Audit writes are synchronous, and failures surface explicitly. Authentication audit metadata excludes credentials, tokens, submitted email addresses, and network addresses. The restricted runtime role may append/read records but cannot update, delete, or truncate them; ordinary API routes do not expose audit records.
+
+Password recovery requests use the same generic accepted response for missing, inactive, unverified, and eligible accounts. Requests are limited by normalized email and network signal. Eligible accounts receive a single-use, expiring link whose token is stored only as a SHA-256 digest. Completion updates the password, consumes outstanding recovery links, revokes all active sessions, and writes the audit event in one database transaction. Delivery failures return the generic response, remove the unusable token, and emit only a sanitized operational log.
+
+An email change is requested only from an authenticated session after CSRF and current-password verification. The existing email remains active until a single-use, expiring link sent to the proposed new address is confirmed. Confirmation updates the address, invalidates other pending email-change and password-recovery links, revokes all sessions, and records the audit event atomically. Duplicate or stale links do not change the account. The request response does not disclose whether the proposed address is already registered.
+
+Login requests have a hard network-level rate limit and a separate, HMAC-keyed progressive delay per normalized email address. Failed attempts increase the delay exponentially from 100 ms to a two-second cap; the failure counter resets after 15 minutes or a successful sign-in. There is no hard per-account lockout, so a third party cannot permanently or long-term lock a known user's account by submitting bad passwords.
+
 ## 14.2 Audit integrity
 
 Audit records must be protected from modification by ordinary application users.
@@ -1163,7 +1191,7 @@ Security ownership must not be left implicit.
 | SEC-01 | Hosting and data-centre location | Validate legal compliance, security, recovery and cost. |
 | SEC-02 | Final tenant-isolation strategy | Validate tenant-scoped access patterns and RLS compatibility with Prisma and connection pooling. |
 | SEC-03 | Session implementation | Select and test a maintained server-side session solution. |
-| SEC-04 | MFA enforcement | Finalize mandatory roles, recovery controls and operational procedures. |
+| SEC-04 | MFA enforcement | Enforce TOTP for the selected privileged roles and define audited recovery for users who lose all factors. |
 | SEC-05 | Security monitoring | Select appropriate logging, alerting and retention arrangements. |
 | SEC-06 | Audit retention | Approve retention and access rules for audit categories. |
 | SEC-07 | Backup strategy | Validate backup frequency, location, encryption and restore procedures. |

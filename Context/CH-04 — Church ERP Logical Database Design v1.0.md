@@ -124,7 +124,7 @@ The tenant defines the principal isolation boundary. Organizations define operat
 | `AccountPersonLink` | Relationship between an account and a person |
 | `EmailAddress` | Verified or unverified email addresses and their status |
 | `ContactPoint` | Optional contact details, such as telephone numbers, with verification metadata where required |
-| `UserSession` | Server-managed session records and revocation state |
+| `UserSession` | PostgreSQL-backed server-managed sessions; store only a SHA-256 digest of the opaque token, with idle/absolute expiry and revocation state |
 | `MfaCredential` | Privileged-user MFA enrollment metadata and protected credential material |
 | `VerificationToken` | Hashed or otherwise securely represented verification and recovery token records |
 | `OrganizationAssignment` | A user's authorized organizational role assignment |
@@ -864,6 +864,8 @@ Do not store passwords, tokens, unnecessary personal information or unrestricted
 The implementation must define a reliable mechanism for recording audit events alongside consequential business transactions.
 
 Audit records must be protected against modification by ordinary application operations.
+
+The authentication slice records registration completion, successful and failed sign-in, successful sign-out, completed password recovery, and completed or password-rejected email changes. Account changes and their successful audit events are written in the same PostgreSQL transaction. Authentication events carry optional tenant and organization scope fields, but never include submitted email addresses, passwords, session tokens, or network addresses. The runtime application role can append and inspect audit records but cannot update, delete, or truncate them; no user-facing audit-read endpoint is exposed yet.
 
 ## 7.7 File objects
 

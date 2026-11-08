@@ -9,10 +9,12 @@
     "lint": "eslint \"src/**/*.ts\" --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run src/database/tenant-isolation.integration.spec.ts src/auth/session.integration.spec.ts src/auth/registration.integration.spec.ts",
     "prisma:generate": "prisma generate --schema ../../prisma/schema.prisma",
     "prisma:validate": "prisma validate --schema ../../prisma/schema.prisma",
     "prisma:migrate:dev": "prisma migrate dev --schema ../../prisma/schema.prisma",
-    "prisma:migrate:deploy": "prisma migrate deploy --schema ../../prisma/schema.prisma"
+    "prisma:migrate:deploy": "prisma migrate deploy --schema ../../prisma/schema.prisma",
+    "bootstrap:first-organization-admin": "ts-node scripts/bootstrap-first-organization-admin.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -20,9 +22,11 @@
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
     "@prisma/client": "^6.7.0",
+    "argon2": "^0.45.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "multer": "2.5.0",
+    "nodemailer": "^10.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.6.0"
   },
@@ -31,6 +35,7 @@
     "@nestjs/schematics": "^11.0.0",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
+    "@types/nodemailer": "^8.0.2",
     "eslint": "^9.16.0",
     "prisma": "^6.7.0",
     "ts-node": "^10.9.2",

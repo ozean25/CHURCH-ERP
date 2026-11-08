@@ -1,0 +1,156 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Brand } from "@/components/brand";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export function PasswordRecoveryForm() {
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token") ?? "";
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [message, setMessage] = useState("");
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    if (token) window.history.replaceState(null, "", "/reset-password");
+  }, [token]);
+
+  async function submitReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    setHasError(false);
+    const passwordLength = Array.from(password).length;
+    if (passwordLength < 15 || passwordLength > 256) {
+      setHasError(true);
+      setMessage("Use a password between 15 and 256 characters.");
+      return;
+    }
+    if (password !== confirmation) {
+      setHasError(true);
+      setMessage("The passwords do not match.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/auth/password-recovery/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, password }),
+        },
+      );
+      if (response.ok) {
+        setMessage(
+          "If the recovery link is valid, your password has been updated and active sessions have been signed out.",
+        );
+        setPassword("");
+        setConfirmation("");
+      } else if (response.status === 429) {
+        setHasError(true);
+        setMessage("Too many requests. Please wait before trying again.");
+      } else {
+        setHasError(true);
+        setMessage("Password recovery is temporarily unavailable.");
+      }
+    } catch {
+      setHasError(true);
+      setMessage("We could not reach the recovery service. Please try again later.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section aria-labelledby="reset-title" className="login-panel">
+        <div className="login-brand-row">
+          <Brand />
+          <Link className="login-home-link" href="/login">
+            Back to sign in
+          </Link>
+        </div>
+        <div className="login-content">
+          <p className="section-kicker">ACCOUNT RECOVERY</p>
+          <h1 id="reset-title">Choose a new password</h1>
+          {TOKEN_PATTERN.test(token) ? (
+            <>
+              <p className="login-intro">
+                Use a new password between 15 and 256 characters. This will
+                sign out all active sessions.
+              </p>
+              <form
+                aria-describedby="password-recovery-status"
+                className="login-form"
+                onSubmit={submitReset}
+              >
+                <label htmlFor="recovery-password">New password</label>
+                <input
+                  autoComplete="new-password"
+                  id="recovery-password"
+                  maxLength={256}
+                  minLength={15}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={password}
+                />
+                <label htmlFor="recovery-password-confirmation">
+                  Confirm new password
+                </label>
+                <input
+                  autoComplete="new-password"
+                  id="recovery-password-confirmation"
+                  maxLength={256}
+                  minLength={15}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                  required
+                  type="password"
+                  value={confirmation}
+                />
+                <button
+                  className="button button-primary login-submit"
+                  disabled={isSubmitting}
+                  type="submit"
+                >
+                  {isSubmitting ? "Updating…" : "Update password"}
+                </button>
+              </form>
+              {message ? (
+                <p
+                  className="login-status"
+                  id="password-recovery-status"
+                  role={hasError ? "alert" : "status"}
+                >
+                  {message}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="login-intro">
+                This recovery link is missing or malformed. Request a new one
+                to continue.
+              </p>
+              <Link
+                className="button button-primary login-submit"
+                href="/forgot-password"
+              >
+                Request a new link
+              </Link>
+            </>
+          )}
+        </div>
+        <p className="login-footer">A clear foundation for church communities.</p>
+      </section>
+    </main>
+  );
+}

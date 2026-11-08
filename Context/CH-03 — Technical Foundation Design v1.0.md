@@ -388,19 +388,25 @@ The initial web application will use:
 - Server-managed, revocable sessions.
 - Mandatory TOTP MFA for privileged users.
 
-The exact session implementation must be selected and documented before authentication is implemented.
+Persist web sessions in PostgreSQL. Generate opaque, cryptographically secure session tokens and store only their SHA-256 digests in `UserSession`; return the raw token only to the authentication handler that establishes the session.
+
+The session service enforces server-side revocation, an idle timeout and an absolute lifetime. The caller must supply an explicit lifetime policy; the proposed user-category durations remain subject to validation before production.
+
+The web API establishes sessions with a `SameSite=Lax` HttpOnly cookie scoped to `/api/v1`, enables `Secure` in production, and returns a session-bound CSRF token for state-changing requests. Authenticated routes validate the opaque cookie against the PostgreSQL session store; tenant context remains separate and cannot be inferred from authentication alone.
 
 ## 8.2 Web session requirements
 
 For a cookie-based session implementation:
 
 - Session identifiers must be generated securely.
+- Persist only a one-way digest of the opaque session identifier.
 - Session cookies must use appropriate Secure, HttpOnly and SameSite attributes.
 - Session identifiers must be rotated after relevant authentication or privilege changes.
 - Logout must invalidate the server-side session.
 - Session expiration and revocation must be enforced by the server.
 - Sensitive operations must require appropriate reauthentication.
 - CSRF defenses must be implemented where applicable.
+- State-changing cookie-authenticated requests must validate the configured `Origin`, CSRF cookie and session-bound CSRF header.
 - Tokens and session identifiers must not be written to application logs.
 
 The proposed session timeouts in the Master Design Decisions Register must be validated before production.
