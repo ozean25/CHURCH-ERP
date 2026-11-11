@@ -4,12 +4,13 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Phase 3 — Identity, authentication and authorization (in progress)
+- UI-first application build (backend integration deferred for new feature areas)
 
 ## Current Goal
 
-- Complete the conservative organization-access foundation without treating it
-  as approval of the open role matrix or enabling member/business-data access.
+- Build approximately 90% of the application's user-facing screens and
+  interactions before implementing new feature backends. Clearly identify
+  prototype content and record integration and validation requirements.
 
 ## Completed
 
@@ -60,19 +61,56 @@ Update this file after every meaningful implementation change.
 - Added a controlled first-organization-administrator bootstrap. It requires an active, verified, MFA-enrolled account and active organization/tenant, refuses when an active administrator exists, revokes the target's active sessions, and writes an audit event.
 - Applied the organization-assignment migration to both local PostgreSQL databases. The full local validation script passed: 72 API unit tests, 6 PostgreSQL integration tests, Prisma validation, API/web lint, type checks, production builds, and API liveness/readiness probes.
 - Added an authenticated organization workspace that lists only server-authorized assignments, rechecks the selected organization through the tenant guard, stores only the active organization ID in session-scoped browser storage, cancels stale selection requests, and exposes organization/tenant metadata without member or business data.
+- Refined the organization-access experience with responsive selection and verification states, server-provided organization and tenant status, and a clear boundary message; corrected the stylesheet scope so the workspace renders for all motion preferences.
+- Added a presentation-only workspace shell and responsive UI previews for overview, members, membership requests, transfers, attendance, events, ministries, announcements, reports, subscription, and organization settings. All preview data is synthetic and clearly labelled; write actions are disabled and member search/status filters operate only on local sample records.
+- Expanded the preview to cover organization setup/structure, assignments and roles, duplicate review, audit/activity history, controlled exports, account profile/notification/security screens, workflow forms and detail views, announcement/transfer/request review panels, a local event-calendar toggle, platform operations, and preview-only legal notice pages.
+- Added clear public landing-page entry points, mobile workspace navigation, app loading/error/not-found states, presentation-only subscription lifecycle and payment/evidence layouts, and dedicated platform administration navigation for organizations, subscriptions, support access, audit, operations, and configuration.
+- Synthetic data remains marked as preview content; no new API mutations, fake authentication, real file uploads, privileged actions, or persistent changes were introduced. Existing organization access and identity flows remain separate.
+- Validated the expanded web UI with ESLint, TypeScript, and a production build; all passed. Production HTTP smoke checks returned 200 for 53 public, workspace, form, detail, and platform routes. Browser visual automation could not run because the Playwright Chromium binary is not installed.
 
 ## In Progress
 
+- The primary MVP user-facing route inventory is now represented by responsive preview screens, forms, and workflow details. Final visual/accessibility review and comprehensive edge-state coverage remain; the exact "90%" target is not a measured release gate.
 - The narrow organization-read access foundation is implemented and locally validated. The complete role matrix, general assignment/delegation/revocation workflows, permission-cache invalidation, platform-support access, and role-based MFA enforcement remain pending.
+
+## UI Prototype â€” Wire Later / Validate
+
+| UI area | Backend wiring deferred | Validation required before live use |
+|---|---|---|
+| Workspace shell and organization switcher | Replace sample organization/account labels with verified session and assignment data; connect selector to the existing organization access flow. | Session expiry/revocation, authorized organization list, switch revalidation, direct-link denial, stale-request cancellation, keyboard/mobile navigation, and screen-reader labels. |
+| Overview dashboard | Connect only approved organization-scoped summary, attention, event, and announcement endpoints; remove synthetic metrics. | Define each metric's calculation, scope, freshness, and role visibility; verify tenant isolation, permission checks, empty/error/loading states, and no cross-organization cache leakage. |
+| Members and duplicate review | Connect authorized search/list/detail/create/update APIs, membership lifecycle, duplicate-candidate services, and approved resolution actions. | Approved role/field access, privacy and minimization, pagination/filter semantics, human-only duplicate review, audit events, RLS/cross-tenant isolation, and destructive-action confirmation. |
+| Membership requests | Connect request queue, detail, and permitted review transitions; separate identity verification from membership approval. | Verify request state machine, actor permissions, identity verification, duplicate review, audit history, notifications, and concurrent/repeated decisions. |
+| Transfers | Connect transfer list/detail and source/receiving organization actions. | Approve transfer states and governance rules; test narrow cross-tenant access, minimum disclosure, actor/organization authorization, history, concurrency, notification, and audit behavior. |
+| Attendance | Connect gathering lists, recording, correction, and summaries. | Define attendance units/scope and correction policy; test duplicate submissions, write permissions, time zone/date handling, tenant boundaries, and summary calculations. |
+| Events | Connect event CRUD, publication, attendance linkage, and calendar data. | Validate event lifecycle, time zones, accessible calendar/list behavior, permissions, audit events, and authorization on every operation. |
+| Ministries | Connect ministry directory, assignment, leadership, and participation data. | Resolve ministry scope and role/participant visibility; validate tenant isolation, delegation, and membership-data exposure. |
+| Announcements and notification inbox | Connect drafts, recipient resolution, scheduling, publication, delivery, notifications, and own-notification endpoints. | Validate audience authorization, recipient scope, delivery-provider behavior, publication state, failure/retry handling, preference enforcement, audit events, and do-not-claim-delivery semantics. |
+| Reports and exports | Connect approved report definitions, export request/status, secure file storage, and authorized download services. | Approve calculations and data scope; test report/export-specific permissions, justified purpose, audit, secure download expiry, partial failures, and tenant isolation. |
+| Subscription and payment | Connect subscription, coverage, entitlement, manual payment submission/verification, and restricted-state data. | Finalize commercial terms, plan limits, grace/restriction rules, payer separation, evidence file controls, no implicit data access, audit, and entitlement enforcement. |
+| Organization settings, onboarding, and hierarchy | Connect approved profile, hierarchy, configuration, onboarding, suspension, closure, and organization-relationship workflows. | Resolve onboarding/verification and hierarchy policies, retention/separation rules, assignment authority, privileged MFA, audit, and tenant-boundary effects. |
+| Assignments, roles, and organization audit | Connect effective assignments/permission catalog, role delegation/revocation, permission invalidation, and append-only audit APIs. | Close the complete role matrix, delegation rules, privileged MFA and revocation latency; validate deny-by-default behavior, audit integrity, and tenant scope. |
+| Account profile, notifications, and security | Connect profile and preference APIs; retain the existing authenticated login/recovery/email/MFA flows as authoritative. | Validate CSRF/session handling, MFA/recovery/email-change behavior, notification preference policy, permissions, audit events, and responsive/accessibility requirements. |
+| Platform operations | The UI-only control plane has organization, subscription, support, audit, health/operations, and configuration views; connect them to dedicated platform APIs. | Define support-access authorization and audit policy; validate privileged role checks, justification, time limits, tenant isolation, operational signals, and audited changes. |
+| Forms and workflow details | Replace local preview forms and record fixtures with approved API contracts; keep form controls/write actions inert until integration. | Validate server-side field rules, accessible errors, unsaved-change behavior, idempotency, confirmation and error states, workflow concurrency, and no success-shaped fallback. |
+| Legal pages | Replace privacy/terms preview placeholders with legally reviewed and approved documents. | Legal, data-protection, customer-contract, commercial, and accessibility review before public launch. |
+| Shared UI states | Connect loading, empty, network, authorization, error, and completion states to actual server responses and telemetry standards. | Manual keyboard/screen-reader/responsive checks; contrast, reduced motion, WCAG 2.2 AA, localized date/time behavior, and safe error language. |
+
+Prototype completion is not feature completion. Do not enable a screen's
+mutations or present its synthetic records as live data until its wiring and
+validation above are completed.
 
 ## Next Up
 
+- Run the cross-route manual UX/accessibility review and refine uncovered empty, error, authorization, and mobile states.
+- Browser visual automation is pending installation of the Playwright Chromium binary.
+- Keep all preview writes inert and continue backend wiring only after the remaining UI review is accepted, one module at a time using the integration/validation gates above.
 - Add secret scanning to CI and decide how to gate the current dependency findings after their remediation paths are evaluated.
 - Confirm the CI workflow passes in GitHub Actions.
 - Document and rehearse a safe database backup/restore process; local migrations are verified, but a restore drill is not yet complete.
 - Configure and verify the chosen SMTP transport.
 - Close the role-to-permission decision, then implement authorized assignment creation/revocation, delegation constraints, permission invalidation, and server-side MFA enforcement for privileged assignments.
-- Build organization onboarding/administration after its workflow decisions are closed; keep membership, dashboards, and business-data endpoints gated until their authorization and isolation tests pass.
+- Keep organization onboarding, membership, dashboards, and business-data endpoints gated until their authorization and isolation tests pass.
 
 ## Open Questions
 
@@ -88,15 +126,16 @@ Update this file after every meaningful implementation change.
 
 - Use npm workspaces with Next.js in `apps/web` and NestJS in `apps/api`.
 - Store revocable opaque authentication sessions in PostgreSQL; store only SHA-256 token digests and keep idle/absolute timeout policy explicit at session creation.
-- Keep the initial UI static and explicit about unavailable authentication; do
-  not fake successful sign-in or use fabricated member data.
+- In presentation prototypes, use clearly labelled synthetic data only; never imply that it is live or persisted. Do not fake authentication, authorization, or successful backend actions.
 - Emit operational logs as JSON; keep request logging separate from business audit events and omit raw URLs, query strings, and request bodies.
 
 ## Session Notes
 
 - User requested a UI-first workflow. The first screen was clarified as the
   public landing page and sign-in visuals.
+- The user subsequently expanded the UI-first scope to the full system before new backend feature work; synthetic previews and per-module wiring/validation gates were added.
 - The backlog explicitly blocks dashboard and membership screens until
   tenant isolation and authorization are implemented and tested.
+- The user changed the sequence to prioritize approximately 90% UI coverage before new backend feature work; prototype routes and their later wiring/validation gates are listed above.
 - The initial dependency lockfile was regenerated after validation exposed an
   incomplete package install; the clean install now passes all web checks.

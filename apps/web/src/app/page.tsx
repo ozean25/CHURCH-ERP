@@ -39,6 +39,9 @@ export default function Home() {
             <a href="#capabilities">What it brings together</a>
             <a href="#principles">Our approach</a>
           </nav>
+          <Link className="header-sign-in" href="/app">
+            Explore preview
+          </Link>
           <Link className="header-sign-in" href="/login">
             Sign in
             <span aria-hidden="true">→</span>
@@ -209,6 +212,11 @@ export default function Home() {
         <div className="container footer-content">
           <Brand />
           <p>Thoughtful tools for the work of church communities.</p>
+          <nav aria-label="Legal and preview links" className="footer-links">
+            <Link href="/privacy">Privacy preview</Link>
+            <Link href="/terms">Terms preview</Link>
+            <Link href="/platform">Platform UI preview</Link>
+          </nav>
           <span className="footer-status">Product in development</span>
         </div>
       </footer>

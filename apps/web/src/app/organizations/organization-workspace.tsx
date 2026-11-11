@@ -24,6 +24,12 @@ type Tenant = {
   status: string;
 };
 
+type VerifiedOrganization = {
+  organizationId: string;
+  selectionAttempt: number;
+  tenant: Tenant;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -73,13 +79,27 @@ function parseTenant(value: unknown): Tenant {
   return { id: value.id, name: value.name, status: value.status };
 }
 
+function getOrganizationInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.slice(0, 1).toUpperCase())
+    .join("");
+}
+
+function formatStatus(status: string) {
+  return status.replaceAll("_", " ").toLowerCase();
+}
+
 export function OrganizationWorkspace() {
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
-  const [tenant, setTenant] = useState<Tenant | null>(null);
-  const [isVerifyingSelection, setIsVerifyingSelection] = useState(false);
+  const [verifiedOrganization, setVerifiedOrganization] =
+    useState<VerifiedOrganization | null>(null);
   const [selectionAttempt, setSelectionAttempt] = useState(0);
   const [message, setMessage] = useState("");
 
@@ -146,30 +166,24 @@ export function OrganizationWorkspace() {
 
   useEffect(() => {
     if (!isAuthenticated || !selectedOrganizationId) {
-      setTenant(null);
-      setIsVerifyingSelection(false);
       return;
     }
 
-    const organization = organizations.find(
+    const selectedOrganization = organizations.find(
       (item) => item.id === selectedOrganizationId,
     );
-    if (!organization) {
-      setTenant(null);
-      return;
-    }
+    if (!selectedOrganization) return;
 
     const controller = new AbortController();
-    setTenant(null);
-    setMessage("");
-    setIsVerifyingSelection(true);
+    const organizationId = selectedOrganization.id;
+    const attempt = selectionAttempt;
 
     async function verifySelection() {
       try {
         const response = await fetch(`${API_BASE_URL}/api/v1/tenants/current`, {
           credentials: "include",
           cache: "no-store",
-          headers: { "X-Organization-ID": organization.id },
+          headers: { "X-Organization-ID": organizationId },
           signal: controller.signal,
         });
         if (response.status === 401) {
@@ -183,10 +197,14 @@ export function OrganizationWorkspace() {
 
         const verifiedTenant = parseTenant(await response.json());
         if (controller.signal.aborted) return;
-        setTenant(verifiedTenant);
+        setVerifiedOrganization({
+          organizationId,
+          selectionAttempt: attempt,
+          tenant: verifiedTenant,
+        });
         window.sessionStorage.setItem(
           ACTIVE_ORGANIZATION_KEY,
-          organization.id,
+          organizationId,
         );
       } catch {
         if (!controller.signal.aborted) {
@@ -194,10 +212,6 @@ export function OrganizationWorkspace() {
           setMessage(
             "We could not verify access to this organization. Choose it again to retry.",
           );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsVerifyingSelection(false);
         }
       }
     }
@@ -214,6 +228,12 @@ export function OrganizationWorkspace() {
   const selectedOrganization = organizations.find(
     (organization) => organization.id === selectedOrganizationId,
   );
+  const tenant =
+    isAuthenticated &&
+    verifiedOrganization?.organizationId === selectedOrganizationId &&
+    verifiedOrganization.selectionAttempt === selectionAttempt
+      ? verifiedOrganization.tenant
+      : null;
 
   return (
     <main className="organization-page">
@@ -226,7 +246,10 @@ export function OrganizationWorkspace() {
 
       <section
         aria-labelledby="organization-title"
-        aria-busy={isLoading || isVerifyingSelection}
+        aria-busy={
+          isLoading ||
+          Boolean(isAuthenticated && selectedOrganization && !tenant && !message)
+        }
         className="organization-content"
       >
         <p className="section-kicker">YOUR WORKSPACE</p>
@@ -237,12 +260,17 @@ export function OrganizationWorkspace() {
         </p>
 
         {isLoading ? (
-          <p className="organization-status" role="status">
-            Checking your sign-in and organization access…
-          </p>
+          <div className="organization-loading" role="status">
+            <span aria-hidden="true" className="organization-loading-mark" />
+            <span>Checking your sign-in and organization access…</span>
+          </div>
         ) : isAuthenticated === false ? (
           <div className="organization-empty">
-            <p>Your sign-in has ended. Sign in to view your organization access.</p>
+            <span aria-hidden="true" className="organization-empty-mark">
+              ↗
+            </span>
+            <h2>Your sign-in has ended</h2>
+            <p>Sign in again to view the organizations assigned to your account.</p>
             <Link className="button button-primary" href="/login">
               Sign in
             </Link>
@@ -257,41 +285,73 @@ export function OrganizationWorkspace() {
 
             {organizations.length === 0 ? (
               <div className="organization-empty">
+                <span aria-hidden="true" className="organization-empty-mark">
+                  +
+                </span>
                 <h2>No organization access yet</h2>
                 <p>
                   Your account is signed in, but it does not have an active
-                  organization assignment.
+                  organization assignment. Ask an organization administrator
+                  to review your access.
                 </p>
               </div>
             ) : (
               <div className="organization-layout">
-                <ul aria-label="Available organizations" className="organization-list">
-                  {organizations.map((organization) => (
-                    <li key={organization.id}>
-                      <button
-                        aria-pressed={
-                          selectedOrganizationId === organization.id
-                        }
-                        className="organization-option"
-                        onClick={() => {
-                          if (selectedOrganizationId === organization.id) {
-                            setSelectionAttempt((attempt) => attempt + 1);
-                            return;
-                          }
-                          setSelectedOrganizationId(organization.id);
-                        }}
-                        type="button"
-                      >
-                        <span className="organization-option-name">
-                          {organization.name}
-                        </span>
-                        <span className="organization-option-meta">
-                          {organization.type} · {organization.role}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <aside aria-labelledby="organization-list-title" className="organization-selector">
+                  <div className="organization-selector-heading">
+                    <div>
+                      <h2 id="organization-list-title">Assigned to you</h2>
+                      <p>Choose an organization to continue.</p>
+                    </div>
+                    <span aria-label={`${organizations.length} organizations`} className="organization-count">
+                      {organizations.length}
+                    </span>
+                  </div>
+                  <ul aria-label="Available organizations" className="organization-list">
+                    {organizations.map((organization) => {
+                      const isSelected =
+                        selectedOrganizationId === organization.id;
+
+                      return (
+                        <li key={organization.id}>
+                          <button
+                            aria-pressed={isSelected}
+                            className="organization-option"
+                            onClick={() => {
+                              setMessage("");
+                              if (isSelected) {
+                                setSelectionAttempt((attempt) => attempt + 1);
+                                return;
+                              }
+                              setSelectedOrganizationId(organization.id);
+                            }}
+                            type="button"
+                          >
+                            <span aria-hidden="true" className="organization-avatar">
+                              {getOrganizationInitials(organization.name)}
+                            </span>
+                            <span className="organization-option-copy">
+                              <span className="organization-option-name">
+                                {organization.name}
+                              </span>
+                              <span className="organization-option-meta">
+                                {organization.type} · {organization.role}
+                              </span>
+                            </span>
+                            {isSelected ? (
+                              <span className="organization-selected-label">
+                                Selected
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="organization-selector-note">
+                    Only organizations assigned to your account are shown.
+                  </p>
+                </aside>
 
                 <section
                   aria-labelledby="selected-organization-title"
@@ -300,10 +360,18 @@ export function OrganizationWorkspace() {
                 >
                   {selectedOrganization && tenant ? (
                     <>
-                      <p className="section-kicker">ACTIVE ORGANIZATION</p>
-                      <h2 id="selected-organization-title">
-                        {selectedOrganization.name}
-                      </h2>
+                      <div className="organization-details-heading">
+                        <div>
+                          <p className="section-kicker">ACTIVE ORGANIZATION</p>
+                          <h2 id="selected-organization-title">
+                            {selectedOrganization.name}
+                          </h2>
+                        </div>
+                        <span className="organization-verified">
+                          <span aria-hidden="true" />
+                          Access verified
+                        </span>
+                      </div>
                       <dl>
                         <div>
                           <dt>Your role</dt>
@@ -321,22 +389,51 @@ export function OrganizationWorkspace() {
                           <dt>Tenant</dt>
                           <dd>{tenant.name}</dd>
                         </div>
+                        <div>
+                          <dt>Organization status</dt>
+                          <dd>{formatStatus(selectedOrganization.status)}</dd>
+                        </div>
+                        <div>
+                          <dt>Tenant status</dt>
+                          <dd>{formatStatus(tenant.status)}</dd>
+                        </div>
                       </dl>
-                      <p className="organization-status" role="status">
-                        Organization access verified. Member and business-data
-                        features are not available yet.
-                      </p>
+                      <div className="organization-boundary" role="status">
+                        <span aria-hidden="true" className="organization-boundary-mark">
+                          i
+                        </span>
+                        <p>
+                          Access to this organization is verified. Member and
+                          operational information remains unavailable until its
+                          access controls are ready.
+                        </p>
+                      </div>
                     </>
                   ) : selectedOrganization ? (
-                    <p className="organization-status" role="status">
-                      {isVerifyingSelection
-                        ? "Verifying your organization access…"
-                        : "Choose this organization to verify access."}
-                    </p>
+                    <div className="organization-details-pending" role="status">
+                      <span aria-hidden="true" className="organization-loading-mark" />
+                      <div>
+                        <h2>{selectedOrganization.name}</h2>
+                        <p>
+                          {message
+                            ? "Access could not be verified. Select this organization to try again."
+                            : "Verifying your organization access…"}
+                        </p>
+                      </div>
+                    </div>
                   ) : (
-                    <p className="organization-status" role="status">
-                      Select an organization to verify your access.
-                    </p>
+                    <div className="organization-details-pending" role="status">
+                      <span aria-hidden="true" className="organization-empty-mark">
+                        ←
+                      </span>
+                      <div>
+                        <h2>Select an organization</h2>
+                        <p>
+                          Choose an assigned organization to verify access and
+                          view its workspace details.
+                        </p>
+                      </div>
+                    </div>
                   )}
                 </section>
               </div>

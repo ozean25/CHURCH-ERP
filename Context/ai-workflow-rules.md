@@ -7,11 +7,15 @@ this folder define product scope, technical boundaries, UI behavior, and deliver
 sequence. Read the relevant documents before each implementation unit and use
 `progress-tracker.md` to record the current state.
 
-The user has requested a UI-first start, with backend integration later. Keep
-initial UI work presentation-only: do not simulate authentication, authorization,
-API success, or persisted data. Follow the backlog's security gates; in
-particular, do not build data-bearing dashboards or membership screens before
-tenant isolation and authorization are implemented and tested.
+The user has requested a UI-first workflow: prioritize the user-facing
+experience (roughly 90% of near-term implementation effort) before adding new
+backend feature areas. Integrate with existing server behavior where available;
+presentation prototypes may use clearly labelled, synthetic fixture content
+that is never presented as live or persisted data. Do not simulate
+authentication, authorization, API success, or saved mutations. Record
+backend wiring and policy/test validation needed for each prototype in
+`progress-tracker.md`. Follow the backlog's security gates when connecting
+data-bearing dashboards or membership screens to real services.
 
 ## Scoping Rules
 
