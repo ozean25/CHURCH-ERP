@@ -1,0 +1,118 @@
+{
+  "planHash": "12c8210d1e10f729a5fdb6a5575f7aefb4d192521bad15250c1b0e0160b7c41a",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-12T07:56:03.4705139Z",
+  "retryCount": 1,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "frontend-lint",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E @church-erp/web@0.1.0 lint\r\n\u003E eslint\r\n\r\n",
+        "durationMs": 22685
+      },
+      {
+        "name": "frontend-typecheck",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E @church-erp/web@0.1.0 typecheck\r\n\u003E tsc --noEmit\r\n\r\n",
+        "durationMs": 4433
+      },
+      {
+        "name": "frontend-production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E @church-erp/web@0.1.0 build\r\n\u003E next build\r\n\r\n\u25B2 Next.js 16.4.3 (Turbopack)\r\n\u2713 Running next.config.ts took 96ms\r\n- Cache Components enabled\r\n- Partial Prefetching enabled\r\n\r\n  Creating an optimized production build ...\r\n\u2713 Compiled successfully in 4.5s\r\n  Running TypeScript ...\r\n  Finished TypeScript in 3.7s ...\r\n  Collecting page data using 3 workers ...\r\n  Generating static pages using 3 workers (0/44) ...\r\n  Generating static pages using 3 workers (11/44) \r\n  Generating static pages using 3 workers (22/44) \r\n  Generating static pages using 3 workers (33/44) \r\n\u2713 Generating static pages using 3 workers (44/44) in 3.2s\r\n  Finalizing page optimization ...\r\n\r\nRoute (app)\r\n\u250C \u25CB /\r\n\u251C \u25CB /_not-found\r\n\u251C \u25CB /app\r\n\u251C   /app/[section]\r\n\u2502 \u251C \u25D0 /app/[section]\r\n\u2502 \u251C \u25CB /app/members\r\n\u2502 \u251C \u25CB /app/requests\r\n\u2502 \u2514 \u25D0 [\u002B17 more paths]\r\n\u251C   /app/[section]/[recordId]\r\n\u2502 \u2514 \u25D0 /app/[section]/[recordId]\r\n\u251C   /app/[section]/new\r\n\u2502 \u2514 \u25D0 /app/[section]/new\r\n\u251C \u25CB /forgot-password\r\n\u251C \u25CB /login\r\n\u251C \u25CB /organizations\r\n\u251C \u25CB /platform\r\n\u251C   /platform/[section]\r\n\u2502 \u251C \u25D0 /platform/[section]\r\n\u2502 \u251C \u25CB /platform/organizations\r\n\u2502 \u251C \u25CB /platform/subscriptions\r\n\u2502 \u2514 \u25D0 [\u002B4 more paths]\r\n\u251C \u25CB /privacy\r\n\u251C \u25CB /register\r\n\u251C \u25CB /reset-password\r\n\u251C \u25CB /terms\r\n\u251C \u25CB /verify-email\r\n\u2514 \u25CB /verify-email-change\r\n\r\n\r\n\u25CB  (Static)             prerendered as static content\r\n\u25D0  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content\r\n\r\n",
+        "durationMs": 18641
+      },
+      {
+        "name": "workspace-dashboard-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022en\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/apps_web_src_app_globals_css_0d5i2cdcd2mbn.css\u0022 data-precedence=\u0022next_static/chunks/apps_web_src_app_globals_css_0d5i2cdcd2mbn.css\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/apps_web_src_app_app_workspace_css_1etpv5o0islp2.css\u0022 data-precedence=\u0022next_static/chunks/apps_web_src_app_app_workspace_css_1etpv5o0islp2.css\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_03l4kld1mrwfx._.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_next-devtools_index_090k2jmam7qwg.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1daa_next_dist_compiled_react-dom_cjs_react-dom-client_development_0mp0cp_t-ezj9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1q96_modules_next_dist_compiled_react-dom_cjs_react-dom_development_1sqry0_53krp4.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_react-dom_0grqycjrj6mju._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_1amofcmz--cdp._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_client_14zvornz047l2._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_1bjkg68unqmjx._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_%40swc_helpers_cjs_1r9vbqwj2323d._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/apps_web_1anvha4rlo79g._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-apps_web_00pkkjbg3g3xr._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/apps_web_1670ime5_p357._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_20wefz_f1k6jn._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_11bxuypvtma9k._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/apps_web_src_app_app_error_tsx_1wjbykyj8f47l._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_0g9334r_v7-d9._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/apps_web_src_app_app_workspace-screen_tsx_0ltcui5cvlu9w._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Ctitle\u003EWorkspace preview | Church ERP\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022A church administration platform in progress, designed to bring membership, gatherings, ministries, and communication into a clear workspace.\u0022/\u003E\u003Cmeta name=\u0022robots\u0022 content=\u0022noindex, nofollow\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/favicon.ico?favicon.117ezoe8m31dk.ico\u0022 sizes=\u002248x48\u0022 type=\u0022image/x-icon\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_build_polyfills_polyfill-nomodule.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003C!--\u0026--\u003E\u003C!--$?--\u003E\u003Ctemplate id=\u0022B:0\u0022\u003E\u003C/template\u003E\u003Cdiv aria-busy=\u0022true\u0022 class=\u0022workspace-frame\u0022\u003E\u003C/div\u003E\u003C!--/$--\u003E\u003C!--/\u0026--\u003E\u003Cscript\u003ErequestAnimationFrame(function(){$RT=performance.now()});\u003C/script\u003E\u003Cscript id=\u0022_R_\u0022\u003Eself.__next_r=\u0022k61N5PzifwLLCXX8hfFZi\u0022;if(document.cookie.indexOf(\u0027next-instant-navigation-testing=\u0027)\u003E-1){self.__next_instant_test=fetch(location.pathname\u002B\u0027?_rsc=xhdorIanPcIpYSsE\u0027,{credentials:\u0027same-origin\u0027,headers:{\u0027rsc\u0027:\u00271\u0027,\u0027next-router-prefetch\u0027:\u00271\u0027,\u0027next-router-segment-prefetch\u0027:\u0027/_full\u0027}})}\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_03l4kld1mrwfx._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cdiv hidden id=\u0022S:0\u0022\u003E\u003Cdiv class=\u0022workspace-frame\u0022\u003E\u003Ca class=\u0022skip-link\u0022 href=\u0022#workspace-main\u0022\u003ESkip to workspace\u003C/a\u003E\u003Caside aria-label=\u0022Workspace navigation\u0022 class=\u0022workspace-sidebar\u0022 id=\u0022workspace-sidebar\u0022\u003E\u003Cdiv class=\u0022workspace-brand\u0022\u003E\u003Ca aria-label=\u0022Church ERP home\u0022 class=\u0022brand\u0022 href=\u0022/\u0022\u003E\u003Cspan aria-hidden=\u0022true\u0022 class=\u0022brand-mark\u0022\u003E\u003Csvg aria-hidden=\u0022true\u0022 fill=\u0022none\u0022 viewBox=\u00220 0 32 32\u0022 xmlns=\u0022http://www.w3.org/2000/svg\u0022\u003E\u003Cpath d=\u0022M16 3.5 28 10v12L16 28.5 4 22V10l12-6.5Z\n\u2026[truncated]",
+        "durationMs": 7960
+      }
+    ],
+    "executions": [
+      {
+        "source": "frontend-lint",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "lint"
+        ],
+        "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP\\apps\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "frontend-typecheck",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "typecheck"
+        ],
+        "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP\\apps\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "frontend-production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP\\apps\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "workspace-dashboard-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--hostname",
+          "127.0.0.1",
+          "--port",
+          "3010"
+        ],
+        "cwd": "C:\\Users\\USER\\Desktop\\CHURCH-ERP\\apps\\web",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}
