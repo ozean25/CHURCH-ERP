@@ -43,6 +43,16 @@ enum OrganizationRole {
   MEMBER
 }
 
+enum MembershipStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  TRANSFER_PENDING
+  TRANSFERRED
+  INACTIVE
+  TERMINATED
+  REJECTED
+}
+
 enum UserAccountStatus {
   PENDING_VERIFICATION
   ACTIVE
@@ -55,6 +65,8 @@ model Tenant {
   name          String
   status        TenantStatus   @default(PENDING)
   organizations Organization[]
+  persons       Person[]
+  memberships   Membership[]
   auditEvents   AuditEvent[]
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -78,6 +90,7 @@ model UserAccount {
   emailChangeChallenges      EmailChangeChallenge[]
   auditEvents                AuditEvent[]
   organizationAssignments   OrganizationAssignment[]
+  accountPersonLink          AccountPersonLink?
   createdAt                  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -227,6 +240,7 @@ model Organization {
   tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   auditEvents AuditEvent[]
   assignments OrganizationAssignment[]
+  memberships Membership[]
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -249,4 +263,57 @@ model OrganizationAssignment {
   @@unique([userAccountId, organizationId], map: "organization_assignments_account_organization_key")
   @@index([tenantId, organizationId, revokedAt], map: "organization_assignments_tenant_org_revoked_idx")
   @@map("organization_assignments")
+}
+
+model Person {
+  id               String              @id @default(uuid()) @db.Uuid
+  tenantId         String              @map("tenant_id") @db.Uuid
+  givenName        String              @map("given_name")
+  middleName       String?             @map("middle_name")
+  familyName       String?             @map("family_name")
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  memberships      Membership[]
+  accountPersonLink AccountPersonLink?
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([id, tenantId], map: "people_id_tenant_id_key")
+  @@index([tenantId, familyName, givenName, id], map: "people_tenant_name_idx")
+  @@map("people")
+}
+
+model AccountPersonLink {
+  id            String      @id @default(uuid()) @db.Uuid
+  userAccountId String      @unique(map: "account_person_links_user_account_id_key") @map("user_account_id") @db.Uuid
+  personId      String      @unique(map: "account_person_links_person_id_key") @map("person_id") @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  userAccount   UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  person        Person      @relation(fields: [personId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([personId, tenantId], map: "account_person_links_person_tenant_key")
+  @@index([tenantId], map: "account_person_links_tenant_idx")
+  @@map("account_person_links")
+}
+
+model Membership {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  personId         String           @map("person_id") @db.Uuid
+  membershipNumber String?          @map("membership_number")
+  status           MembershipStatus @default(PENDING_VERIFICATION)
+  joinedAt         DateTime?        @map("joined_at") @db.Timestamptz(6)
+  endedAt          DateTime?        @map("ended_at") @db.Timestamptz(6)
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  organization     Organization     @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  person           Person           @relation(fields: [personId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([id, tenantId], map: "memberships_id_tenant_id_key")
+  @@index([tenantId, organizationId, status], map: "memberships_tenant_org_status_idx")
+  @@index([tenantId, organizationId, membershipNumber], map: "memberships_org_number_idx")
+  @@index([tenantId, organizationId, personId], map: "memberships_org_person_idx")
+  @@map("memberships")
 }

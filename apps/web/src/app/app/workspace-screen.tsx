@@ -1,15 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-
-const memberRows = [
-  { id: "MEM-1048", name: "Sample member 01", initials: "01", group: "Central", status: "Active", date: "12 Oct 2026" },
-  { id: "MEM-1047", name: "Sample member 02", initials: "02", group: "North congregation", status: "Active", date: "10 Oct 2026" },
-  { id: "MEM-1046", name: "Sample member 03", initials: "03", group: "Central", status: "Pending verification", date: "08 Oct 2026" },
-  { id: "MEM-1045", name: "Sample member 04", initials: "04", group: "East congregation", status: "Active", date: "06 Oct 2026" },
-  { id: "MEM-1044", name: "Sample member 05", initials: "05", group: "Central", status: "Transfer pending", date: "03 Oct 2026" },
-];
+import { useState } from "react";
+import {
+  AccountProfileScreen,
+  AccountSecurityScreen,
+} from "./account-session-screens";
+import { MembersScreen } from "./members-screen";
 
 const eventCards = [
   { date: "15", month: "NOV", day: "Sunday", time: "09:00", title: "Community gathering", place: "Main hall", category: "Worship" },
@@ -77,33 +74,6 @@ function MetricCard({
       <strong>{value}</strong>
       <span className="workspace-metric-note">{note}</span>
     </article>
-  );
-}
-
-function SearchBox({
-  value,
-  onChange,
-  label,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
-}) {
-  return (
-    <label className="workspace-search">
-      <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-        <circle cx="8.8" cy="8.8" r="5.8" stroke="currentColor" strokeWidth="1.6" />
-        <path d="m13.2 13.2 4 4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-      </svg>
-      <span className="visually-hidden">{label}</span>
-      <input
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={label}
-        type="search"
-        value={value}
-      />
-      <kbd>⌘ K</kbd>
-    </label>
   );
 }
 
@@ -209,58 +179,6 @@ function DashboardScreen() {
           </div>
         </section>
       </div>
-    </>
-  );
-}
-
-function MembersScreen() {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("All members");
-  const filteredMembers = useMemo(
-    () =>
-      memberRows.filter((member) => {
-        const matchesQuery = `${member.name} ${member.id} ${member.group}`
-          .toLowerCase()
-          .includes(query.toLowerCase());
-        const matchesStatus = filter === "All members" || member.status === filter;
-        return matchesQuery && matchesStatus;
-      }),
-    [filter, query],
-  );
-
-  return (
-    <>
-      <PageHeading eyebrow="PEOPLE" title="Members" description="Search and review membership records within this organization." action="Add member" actionHref="/app/members/new" />
-      <div className="workspace-section-caption"><span>Illustrative records</span><span>Synthetic preview content · no member data is connected</span></div>
-      <section aria-label="Member records preview" className="workspace-panel workspace-list-panel">
-        <div className="workspace-list-toolbar">
-          <SearchBox label="Search sample members" onChange={setQuery} value={query} />
-          <div aria-label="Filter members" className="workspace-filter-group">
-            {["All members", "Active", "Pending verification", "Transfer pending"].map((item) => (
-              <button aria-pressed={filter === item} key={item} onClick={() => setFilter(item)} type="button">{item}</button>
-            ))}
-          </div>
-        </div>
-        <div className="workspace-table-scroll">
-          <table className="workspace-table">
-            <thead><tr><th>Member</th><th>Membership ID</th><th>Congregation</th><th>Status</th><th>Added</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
-            <tbody>
-              {filteredMembers.map((member) => (
-                <tr key={member.id}>
-                  <td><Link className="workspace-person-cell workspace-record-link" href={`/app/members/${member.id}`}><span className="workspace-person-avatar">{member.initials}</span><strong>{member.name}</strong></Link></td>
-                  <td className="workspace-muted-cell">{member.id}</td>
-                  <td>{member.group}</td>
-                  <td><StatusBadge>{member.status}</StatusBadge></td>
-                  <td className="workspace-muted-cell">{member.date}</td>
-                  <td><button aria-label={`More options for ${member.name}`} className="workspace-row-more" disabled type="button">···</button></td>
-                </tr>
-              ))}
-              {filteredMembers.length === 0 ? <tr><td className="workspace-no-results" colSpan={6}>No sample records match this search.</td></tr> : null}
-            </tbody>
-          </table>
-        </div>
-        <div className="workspace-table-footer"><span>Showing {filteredMembers.length} of {memberRows.length} illustrative records</span><div><button disabled type="button">← Previous</button><button disabled type="button">Next →</button></div></div>
-      </section>
     </>
   );
 }
@@ -530,17 +448,7 @@ function AuditScreen() {
 }
 
 function ProfileScreen() {
-  return (
-    <>
-      <PageHeading eyebrow="ACCOUNT" title="My profile" description="Personal account details and contact preferences." />
-      <div className="workspace-section-caption"><span>Account profile preview</span><span>Sample details only · changes are not saved</span></div>
-      <section className="workspace-panel workspace-account-card">
-        <div className="workspace-account-profile-heading"><span className="workspace-account-profile-avatar">SA</span><div><h2>Sample account</h2><p>Personal account · preview</p></div><button className="workspace-select-button" disabled type="button">Edit profile</button></div>
-        <dl className="workspace-settings-list"><div><dt>Email address</dt><dd>sample.account@example.test <StatusBadge>Verified preview</StatusBadge></dd></div><div><dt>Phone number</dt><dd>Not provided</dd></div><div><dt>Preferred language</dt><dd>English</dd></div><div><dt>Time zone</dt><dd>Africa / Lusaka</dd></div></dl>
-      </section>
-      <div className="workspace-inline-notice"><strong>Profile changes are disabled</strong><span>Profile updates and email changes must use the authenticated, verified account workflows.</span></div>
-    </>
-  );
+  return <AccountProfileScreen />;
 }
 
 function NotificationsScreen() {
@@ -565,14 +473,7 @@ function NotificationsScreen() {
 }
 
 function SecurityScreen() {
-  return (
-    <>
-      <PageHeading eyebrow="ACCOUNT" title="Account security" description="Review the account protections and session controls planned for this workspace." />
-      <div className="workspace-section-caption"><span>Security UI preview</span><span>Session and factor status are not connected here</span></div>
-      <section className="workspace-panel workspace-security-panel"><div className="workspace-security-heading"><span className="workspace-security-symbol" aria-hidden="true">⌑</span><div><h2>Sign-in protection</h2><p>Security controls for an authenticated account.</p></div><StatusBadge>Preview only</StatusBadge></div><div className="workspace-security-row"><div><strong>Password</strong><p>Password management uses the account recovery flow.</p></div><Link href="/forgot-password">Open recovery <span aria-hidden="true">→</span></Link></div><div className="workspace-security-row"><div><strong>Authenticator MFA</strong><p>Enrollment and recovery codes are available through existing account security flows.</p></div><button className="workspace-select-button" disabled type="button">Manage MFA</button></div><div className="workspace-security-row"><div><strong>Active sessions</strong><p>Session list and remote revocation are not connected to this preview.</p></div><button className="workspace-select-button" disabled type="button">View sessions</button></div></section>
-      <div className="workspace-inline-notice"><strong>No security status is implied</strong><span>Only the authenticated account service can confirm password, MFA, and session state. This preview does not grant or change access.</span></div>
-    </>
-  );
+  return <AccountSecurityScreen />;
 }
 
 const screenBySlug: Record<string, () => React.JSX.Element> = {

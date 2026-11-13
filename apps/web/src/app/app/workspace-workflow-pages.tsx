@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MemberRecordScreen } from "./member-record-screen";
 
 type Field = {
   label: string;
@@ -454,6 +455,10 @@ export function WorkspaceRecordScreen({
   section: string;
   recordId: string;
 }) {
+  if (section === "members") {
+    return <MemberRecordScreen memberId={recordId} />;
+  }
+
   const detail = details[section];
   if (!detail) return null;
 

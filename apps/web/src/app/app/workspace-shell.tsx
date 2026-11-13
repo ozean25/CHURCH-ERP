@@ -197,6 +197,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         pathname.startsWith(`/app/${slug}/`) ||
         (slug === "dashboard" && pathname === "/app"),
     ) ?? workspaceSections[0];
+  const isMemberReadSection = currentSection.slug === "members";
+  const isAccountReadSection =
+    currentSection.slug === "profile" || currentSection.slug === "security";
+  const isVerifiedDataSection = isMemberReadSection || isAccountReadSection;
   const closeMobileMenu = () => {
     setIsMenuOpen(false);
     if (window.matchMedia("(max-width: 800px)").matches) {
@@ -303,17 +307,35 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <Link
-          aria-label="Switch organization: Sample Church"
+          aria-label={
+            isAccountReadSection
+              ? "Manage account and security"
+              : isMemberReadSection
+                ? "Choose an organization"
+                : "Switch organization: Sample Church"
+          }
           className="workspace-org-switcher"
-          href="/organizations"
-          title={isCompact ? "Sample Church" : undefined}
+          href={isAccountReadSection ? "/login" : "/organizations"}
+          title={isCompact ? "Choose organization" : undefined}
         >
           <span aria-hidden="true" className="workspace-org-avatar">
-            SC
+            {isAccountReadSection ? "A" : isMemberReadSection ? "O" : "SC"}
           </span>
           <span className="workspace-org-copy">
-            <span className="workspace-org-label">DEMO ORGANIZATION</span>
-            <span className="workspace-org-name">Sample Church</span>
+            <span className="workspace-org-label">
+              {isAccountReadSection
+                ? "ACCOUNT"
+                : isMemberReadSection
+                  ? "ORGANIZATION ACCESS"
+                  : "DEMO ORGANIZATION"}
+            </span>
+            <span className="workspace-org-name">
+              {isAccountReadSection
+                ? "Manage account"
+                : isMemberReadSection
+                  ? "Choose organization"
+                  : "Sample Church"}
+            </span>
           </span>
           <span aria-hidden="true" className="workspace-org-chevron">
             ▾
@@ -427,8 +449,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             SA
           </div>
           <div className="workspace-user-copy">
-            <span>Sample account</span>
-            <span>Preview only</span>
+            <span>{isVerifiedDataSection ? "Account access" : "Sample account"}</span>
+            <span>
+              {isVerifiedDataSection ? "Sign-in required" : "Preview only"}
+            </span>
           </div>
           <Link
             aria-label="Open account security"
@@ -457,14 +481,24 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <span />
           </button>
           <div className="workspace-breadcrumb">
-            <span>Sample Church</span>
+            <span>
+              {isMemberReadSection
+                ? "Organization"
+                : isAccountReadSection
+                  ? "Account"
+                  : "Sample Church"}
+            </span>
             <span aria-hidden="true">/</span>
             <strong>{currentSection.label}</strong>
           </div>
           <div className="workspace-topbar-actions">
             <span className="workspace-preview-pill">
               <span aria-hidden="true" />
-              UI preview
+              {isMemberReadSection
+                ? "Read-only data"
+                : isAccountReadSection
+                  ? "Account status"
+                  : "UI preview"}
             </span>
             <Link className="workspace-topbar-account" href="/login">
               Account
@@ -478,11 +512,33 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               i
             </span>
             <p>
-              <strong>Presentation preview.</strong> Sample content is
-              illustrative only. Changes are not saved and this screen does
-              not grant account or organization access.
+              {isMemberReadSection ? (
+                <>
+                  <strong>Protected member data.</strong> Member records are
+                  loaded only after the API verifies your sign-in, organization
+                  assignment, and read permission.
+                </>
+              ) : isAccountReadSection ? (
+                <>
+                  <strong>Protected account status.</strong> These details come
+                  from your authenticated session. Account changes use the
+                  verified account workflows.
+                </>
+              ) : (
+                <>
+                  <strong>Presentation preview.</strong> Sample content is
+                  illustrative only. Changes are not saved and this screen does
+                  not grant account or organization access.
+                </>
+              )}
             </p>
-            <Link href="/organizations">Go to verified organization access</Link>
+            <Link href={isAccountReadSection ? "/login" : "/organizations"}>
+              {isAccountReadSection
+                ? "Open account settings"
+                : isMemberReadSection
+                  ? "Choose verified organization access"
+                  : "Go to verified organization access"}
+            </Link>
           </div>
           {children}
         </main>

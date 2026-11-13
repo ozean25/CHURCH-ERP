@@ -11,6 +11,7 @@ import { HttpExceptionFilter } from './common/http-exception.filter';
 import { RequestCorrelationMiddleware } from './common/request-correlation.middleware';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
+import { MembersModule } from './members/members.module';
 import { TenantModule } from './tenant/tenant.module';
 
 @Module({
@@ -18,6 +19,7 @@ import { TenantModule } from './tenant/tenant.module';
     ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
     DatabaseModule,
     AuthModule,
+    MembersModule,
     TenantModule,
   ],
   controllers: [HealthController],

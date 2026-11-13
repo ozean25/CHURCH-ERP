@@ -374,7 +374,7 @@ Represents an individual independently of their login account.
 | `id` | Primary key |
 | `given_name` | Given name |
 | `middle_name` | Optional middle name |
-| `family_name` | Family name |
+| `family_name` | Optional family name; do not use names as unique identifiers |
 | `date_of_birth` | Optional, only if justified by an approved requirement |
 | `created_at` | Creation timestamp |
 | `updated_at` | Last update timestamp |

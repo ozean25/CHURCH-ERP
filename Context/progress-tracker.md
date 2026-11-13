@@ -4,13 +4,13 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- UI-first application build (backend integration deferred for new feature areas)
+- Incremental backend wiring, with authentication/email troubleshooting deferred
 
 ## Current Goal
 
-- Build approximately 90% of the application's user-facing screens and
-  interactions before implementing new feature backends. Clearly identify
-  prototype content and record integration and validation requirements.
+- Wire backend functionality one module at a time while keeping unrelated
+  preview functionality available for testing. Keep unauthenticated or
+  unimplemented workflows fail-closed and clearly identify synthetic UI data.
 
 ## Completed
 
@@ -62,16 +62,25 @@ Update this file after every meaningful implementation change.
 - Applied the organization-assignment migration to both local PostgreSQL databases. The full local validation script passed: 72 API unit tests, 6 PostgreSQL integration tests, Prisma validation, API/web lint, type checks, production builds, and API liveness/readiness probes.
 - Added an authenticated organization workspace that lists only server-authorized assignments, rechecks the selected organization through the tenant guard, stores only the active organization ID in session-scoped browser storage, cancels stale selection requests, and exposes organization/tenant metadata without member or business data.
 - Refined the organization-access experience with responsive selection and verification states, server-provided organization and tenant status, and a clear boundary message; corrected the stylesheet scope so the workspace renders for all motion preferences.
-- Added a presentation-only workspace shell and responsive UI previews for overview, members, membership requests, transfers, attendance, events, ministries, announcements, reports, subscription, and organization settings. All preview data is synthetic and clearly labelled; write actions are disabled and member search/status filters operate only on local sample records.
+- Added a presentation-only workspace shell and responsive UI previews for overview, members, membership requests, transfers, attendance, events, ministries, announcements, reports, subscription, and organization settings. Preview data was synthetic and clearly labelled; write actions were disabled and member search/status filters initially operated only on local sample records.
 - Expanded the preview to cover organization setup/structure, assignments and roles, duplicate review, audit/activity history, controlled exports, account profile/notification/security screens, workflow forms and detail views, announcement/transfer/request review panels, a local event-calendar toggle, platform operations, and preview-only legal notice pages.
 - Added clear public landing-page entry points, mobile workspace navigation, app loading/error/not-found states, presentation-only subscription lifecycle and payment/evidence layouts, and dedicated platform administration navigation for organizations, subscriptions, support access, audit, operations, and configuration.
-- Synthetic data remains marked as preview content; no new API mutations, fake authentication, real file uploads, privileged actions, or persistent changes were introduced. Existing organization access and identity flows remain separate.
+- Synthetic data remains marked as preview content outside the connected member reads; no fake authentication, real file uploads, privileged actions, or unapproved mutations were introduced. Existing organization access and identity flows remain separate.
 - Validated the expanded web UI with ESLint, TypeScript, and a production build; all passed. Production HTTP smoke checks returned 200 for 53 public, workspace, form, detail, and platform routes. Browser visual automation could not run because the Playwright Chromium binary is not installed.
+- Added tenant-scoped `Person`, explicit one-to-one `AccountPersonLink`, and organization-scoped `Membership` data with RLS and read-only runtime grants. Family name is optional, following the approved UX/privacy refinement.
+- Added authenticated `GET /api/v1/members` and `GET /api/v1/members/:memberId` endpoints with role-scoped reads, pagination/search/status filtering, profile minimization, and member self-read only through a pre-provisioned account/person link. No member write or lifecycle workflows were added.
+- Applied the member-directory migration to local development/test databases. Full local validation passed: Prisma validation, 86 API unit tests (8 skipped), 8 PostgreSQL integration tests, API/web lint, type checks, builds, and API health/readiness checks. A subsequent focused member-service run passed all 5 tests, including formatting when no family name is available.
+- Connected the workspace member directory and profile routes to the read-only member APIs. Search, status filtering, server pagination, organization context, request cancellation, and explicit loading/error/empty states are implemented; synthetic member rows and unsupported profile history were removed. Member creation remains disabled.
+- Web lint, type checking, and production build passed. Browser checks confirmed that the directory requires an organization selection and exposed/fixed the dynamic member-profile route allowlist. Authenticated live-data behavior still requires a valid session and assignment.
+- Connected the account profile and security screens to the authenticated session-read API. The screens show the signed-in email and verification state, MFA enrollment state, and current session expiry without persisting session data; account mutations and remote-session management remain unavailable.
+- Web lint, type checking, and the production build passed after account wiring. Browser visual verification remains blocked because the Playwright Chromium binary is not installed; authenticated account data still requires a valid signed-in session.
 
 ## In Progress
 
 - The primary MVP user-facing route inventory is now represented by responsive preview screens, forms, and workflow details. Final visual/accessibility review and comprehensive edge-state coverage remain; the exact "90%" target is not a measured release gate.
-- The narrow organization-read access foundation is implemented and locally validated. The complete role matrix, general assignment/delegation/revocation workflows, permission-cache invalidation, platform-support access, and role-based MFA enforcement remain pending.
+- The member directory/profile API and UI are connected. Member creation/updates, membership requests/transfers, audit history, and authenticated end-to-end testing remain pending. Self-read needs an operator-provisioned account/person link; Ministry Leader access remains denied pending ministry-scoped authorization.
+- Account profile/security screens expose only fields from the authenticated current-session read. Profile updates, notification preferences, account-wide session listing/revocation, and authenticated end-to-end verification remain pending.
+- The complete role matrix, general assignment/delegation/revocation workflows, permission-cache invalidation, platform-support access, and role-based MFA enforcement remain pending.
 
 ## UI Prototype â€” Wire Later / Validate
 
@@ -79,7 +88,7 @@ Update this file after every meaningful implementation change.
 |---|---|---|
 | Workspace shell and organization switcher | Replace sample organization/account labels with verified session and assignment data; connect selector to the existing organization access flow. | Session expiry/revocation, authorized organization list, switch revalidation, direct-link denial, stale-request cancellation, keyboard/mobile navigation, and screen-reader labels. |
 | Overview dashboard | Connect only approved organization-scoped summary, attention, event, and announcement endpoints; remove synthetic metrics. | Define each metric's calculation, scope, freshness, and role visibility; verify tenant isolation, permission checks, empty/error/loading states, and no cross-organization cache leakage. |
-| Members and duplicate review | Connect authorized search/list/detail/create/update APIs, membership lifecycle, duplicate-candidate services, and approved resolution actions. | Approved role/field access, privacy and minimization, pagination/filter semantics, human-only duplicate review, audit events, RLS/cross-tenant isolation, and destructive-action confirmation. |
+| Members and duplicate review | Directory/profile reads are connected to the implemented APIs. Add create/update, membership lifecycle, duplicate-candidate services, and resolution actions only after policies and permissions are approved. | Validate authenticated UI/API behavior, approved role/field access, privacy and minimization, pagination/filter semantics, human-only duplicate review, audit events, RLS/cross-tenant isolation, and destructive-action confirmation. |
 | Membership requests | Connect request queue, detail, and permitted review transitions; separate identity verification from membership approval. | Verify request state machine, actor permissions, identity verification, duplicate review, audit history, notifications, and concurrent/repeated decisions. |
 | Transfers | Connect transfer list/detail and source/receiving organization actions. | Approve transfer states and governance rules; test narrow cross-tenant access, minimum disclosure, actor/organization authorization, history, concurrency, notification, and audit behavior. |
 | Attendance | Connect gathering lists, recording, correction, and summaries. | Define attendance units/scope and correction policy; test duplicate submissions, write permissions, time zone/date handling, tenant boundaries, and summary calculations. |
@@ -90,7 +99,7 @@ Update this file after every meaningful implementation change.
 | Subscription and payment | Connect subscription, coverage, entitlement, manual payment submission/verification, and restricted-state data. | Finalize commercial terms, plan limits, grace/restriction rules, payer separation, evidence file controls, no implicit data access, audit, and entitlement enforcement. |
 | Organization settings, onboarding, and hierarchy | Connect approved profile, hierarchy, configuration, onboarding, suspension, closure, and organization-relationship workflows. | Resolve onboarding/verification and hierarchy policies, retention/separation rules, assignment authority, privileged MFA, audit, and tenant-boundary effects. |
 | Assignments, roles, and organization audit | Connect effective assignments/permission catalog, role delegation/revocation, permission invalidation, and append-only audit APIs. | Close the complete role matrix, delegation rules, privileged MFA and revocation latency; validate deny-by-default behavior, audit integrity, and tenant scope. |
-| Account profile, notifications, and security | Connect profile and preference APIs; retain the existing authenticated login/recovery/email/MFA flows as authoritative. | Validate CSRF/session handling, MFA/recovery/email-change behavior, notification preference policy, permissions, audit events, and responsive/accessibility requirements. |
+| Account profile, notifications, and security | Current-session profile and security status reads are connected; retain the existing authenticated login/recovery/email/MFA flows as authoritative. Profile updates, notification preferences, and account-wide session management remain unwired. | Validate CSRF/session handling, MFA/recovery/email-change behavior, notification preference policy, permissions, audit events, and responsive/accessibility requirements. |
 | Platform operations | The UI-only control plane has organization, subscription, support, audit, health/operations, and configuration views; connect them to dedicated platform APIs. | Define support-access authorization and audit policy; validate privileged role checks, justification, time limits, tenant isolation, operational signals, and audited changes. |
 | Forms and workflow details | Replace local preview forms and record fixtures with approved API contracts; keep form controls/write actions inert until integration. | Validate server-side field rules, accessible errors, unsaved-change behavior, idempotency, confirmation and error states, workflow concurrency, and no success-shaped fallback. |
 | Legal pages | Replace privacy/terms preview placeholders with legally reviewed and approved documents. | Legal, data-protection, customer-contract, commercial, and accessibility review before public launch. |
@@ -104,19 +113,19 @@ validation above are completed.
 
 - Run the cross-route manual UX/accessibility review and refine uncovered empty, error, authorization, and mobile states.
 - Browser visual automation is pending installation of the Playwright Chromium binary.
-- Keep all preview writes inert and continue backend wiring only after the remaining UI review is accepted, one module at a time using the integration/validation gates above.
+- Keep unapproved preview writes inert and continue backend wiring one module at a time using the integration/validation gates above.
 - Add secret scanning to CI and decide how to gate the current dependency findings after their remediation paths are evaluated.
 - Confirm the CI workflow passes in GitHub Actions.
 - Document and rehearse a safe database backup/restore process; local migrations are verified, but a restore drill is not yet complete.
 - Configure and verify the chosen SMTP transport.
 - Close the role-to-permission decision, then implement authorized assignment creation/revocation, delegation constraints, permission invalidation, and server-side MFA enforcement for privileged assignments.
-- Keep organization onboarding, membership, dashboards, and business-data endpoints gated until their authorization and isolation tests pass.
+- Keep member mutations/lifecycle, transfers, organization onboarding, dashboards, and other business-data endpoints gated until their policies are resolved and authorization/isolation tests pass.
 
 ## Open Questions
 
 - API contract generation, client-state strategy, form validation, and test
   framework remain open per CH-07.
-- Registration, sign-in, password recovery, verified email changes, progressive login throttling, and TOTP MFA enrollment/sign-in are implemented, but SMTP provider settings still need configuration and verification. Organization read access is limited to the implemented assignment policy; general role administration, the complete authorization matrix, privileged-role MFA enforcement, and platform-support access remain pending.
+- Registration, sign-in, password recovery, verified email changes, progressive login throttling, and TOTP MFA enrollment/sign-in are implemented, but SMTP provider settings still need configuration and verification. Organization reads and the basic member directory/profile reads use narrow, tested policies; membership lifecycle/transfer rules, the complete authorization matrix, general role administration, privileged-role MFA enforcement, and platform-support access remain pending.
 - The CI dependency audit is informational and reports existing advisories (including critical findings in the developer toolchain and high findings associated with Prisma); resolve them before making audit failures a merge gate.
 - `npm audit` reports a moderate `minimatch` advisory in the development
   toolchain. The suggested forced fix would downgrade ESLint across a major
@@ -137,5 +146,6 @@ validation above are completed.
 - The backlog explicitly blocks dashboard and membership screens until
   tenant isolation and authorization are implemented and tested.
 - The user changed the sequence to prioritize approximately 90% UI coverage before new backend feature work; prototype routes and their later wiring/validation gates are listed above.
+- The user later deferred SMTP/auth troubleshooting and prioritized backend wiring across the UI. The read-only member API was approved with tenant-scoped people, explicit account/person links for self-read, no Ministry Leader directory access until ministry scoping exists, and optional family names.
 - The initial dependency lockfile was regenerated after validation exposed an
   incomplete package install; the clean install now passes all web checks.

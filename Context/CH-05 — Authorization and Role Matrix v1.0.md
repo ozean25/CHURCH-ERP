@@ -536,13 +536,24 @@ implements only `organization.read` for `ORGANIZATION_ADMINISTRATOR`,
 implementation boundary, not approval of the complete role-to-permission
 matrix above; all other roles and permissions remain denied.
 
+The member-data foundation adds tenant- and organization-scoped, read-only
+directory and profile endpoints. `ORGANIZATION_ADMINISTRATOR`,
+`PASTOR_CHURCH_LEADER`, `MEMBERSHIP_SECRETARY`, and `READ_ONLY_AUDITOR` may
+read the basic member fields. `MEMBER` may read only their own non-rejected
+membership through an explicitly provisioned one-to-one account/person link.
+`MINISTRY_LEADER` and unassigned roles remain denied until ministry-scoped
+authorization exists. Responses omit date of birth and contact details;
+runtime database privileges for these new records are read-only. This is a
+narrow implementation baseline, not approval of the complete matrix.
+
 First-administrator provisioning is available only through a controlled,
 audited operator bootstrap. It requires an active, email-verified account with
 MFA enabled, an active organization and tenant, and no existing active
 organization administrator. The bootstrap revokes the target account's active
 sessions. General assignment creation, delegation, revocation, platform
 support access, permission-cache invalidation, and role-based MFA enforcement
-remain unimplemented. Protected member and business-data operations remain
+remain unimplemented. Member creation, updates, status changes, requests,
+transfers, audit history, and other protected business-data operations remain
 unavailable.
 
 # 18. Acceptance Criteria

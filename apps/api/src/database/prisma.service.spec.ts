@@ -76,4 +76,44 @@ describe('PrismaService tenant context', () => {
     expect(operation).toHaveBeenCalledWith(transaction);
     transactionSpy.mockRestore();
   });
+
+  it('sets tenant, organization, and account context transaction-locally', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([]);
+    const transaction = {
+      $queryRaw: queryRaw,
+    } as unknown as Prisma.TransactionClient;
+    const transactionSpy = vi
+      .spyOn(prisma, '$transaction')
+      .mockImplementation(async (operation) => operation(transaction));
+    const operation = vi.fn().mockResolvedValue('authorized result');
+
+    await expect(
+      prisma.withTenantOrganizationAndUserAccount(
+        '11111111-1111-4111-8111-111111111111',
+        '22222222-2222-4222-8222-222222222222',
+        '33333333-3333-4333-8333-333333333333',
+        operation,
+      ),
+    ).resolves.toBe('authorized result');
+
+    expect(queryRaw).toHaveBeenCalledTimes(3);
+    expect(operation).toHaveBeenCalledWith(transaction);
+    transactionSpy.mockRestore();
+  });
+
+  it('rejects malformed organization context before opening a transaction', async () => {
+    const transactionSpy = vi.spyOn(prisma, '$transaction');
+
+    await expect(
+      prisma.withTenantOrganizationAndUserAccount(
+        '11111111-1111-4111-8111-111111111111',
+        'not-a-uuid',
+        '33333333-3333-4333-8333-333333333333',
+        async () => 'should not execute',
+      ),
+    ).rejects.toThrow('Organization context must be a UUID');
+
+    expect(transactionSpy).not.toHaveBeenCalled();
+    transactionSpy.mockRestore();
+  });
 });

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import {
+  MembershipStatus,
   OrganizationRole,
   PrismaClient,
   UserAccountStatus,
@@ -9,6 +10,8 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from './prisma.service';
 import { OrganizationAuthorizationService } from '../tenant/organization-authorization.service';
+import { MemberAuthorizationService } from '../members/member-authorization.service';
+import { MembersService } from '../members/members.service';
 
 const runtimeDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
 const setupDatabaseUrl = process.env.TENANT_ISOLATION_SETUP_DATABASE_URL;
@@ -97,11 +100,14 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
       WHERE c.oid IN (
         '"public"."tenants"'::regclass,
         '"public"."organizations"'::regclass,
-        '"public"."organization_assignments"'::regclass
+        '"public"."organization_assignments"'::regclass,
+        '"public"."people"'::regclass,
+        '"public"."account_person_links"'::regclass,
+        '"public"."memberships"'::regclass
       )
     `;
 
-    expect(tables).toHaveLength(3);
+    expect(tables).toHaveLength(6);
     expect(tables.every((table) => table.enabled && table.forced)).toBe(true);
   });
 
@@ -114,10 +120,16 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
       where: { id: { in: organizationIds } },
     });
     const assignments = await client.organizationAssignment.findMany();
+    const people = await client.person.findMany();
+    const personLinks = await client.accountPersonLink.findMany();
+    const memberships = await client.membership.findMany();
 
     expect(tenants).toHaveLength(0);
     expect(organizations).toHaveLength(0);
     expect(assignments).toHaveLength(0);
+    expect(people).toHaveLength(0);
+    expect(personLinks).toHaveLength(0);
+    expect(memberships).toHaveLength(0);
   });
 
   it('isolates sequential transactions when reusing one pooled connection', async () => {
@@ -188,6 +200,234 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
     expect(deleted.count).toBe(0);
     expect(ownOrganizations.map(({ id }) => id)).toEqual([organizationIds[0]]);
   });
+
+  it.skipIf(!setupDatabaseUrl)(
+    'scopes member directory and self reads to the active organization and linked person',
+    async () => {
+      const setup = new PrismaClient({
+        datasources: { db: { url: setupDatabaseUrl! } },
+      });
+      const staffAccountId = randomUUID();
+      const memberAccountId = randomUUID();
+      const otherOrganizationId = randomUUID();
+      const staffPersonId = randomUUID();
+      const memberPersonId = randomUUID();
+      const staffMembershipId = randomUUID();
+      const memberMembershipId = randomUUID();
+      const otherOrganizationMembershipId = randomUUID();
+
+      await setup.$connect();
+      try {
+        await setup.$transaction(async (transaction) => {
+          await transaction.$queryRaw`
+            SELECT set_config('app.assignment_admin', 'true', true)
+          `;
+          await transaction.$queryRaw`
+            SELECT set_config('app.member_data_admin', 'true', true)
+          `;
+          await transaction.organization.create({
+            data: {
+              id: otherOrganizationId,
+              tenantId: tenantIds[0],
+              name: `Second organization ${randomUUID()}`,
+              type: 'CONGREGATION',
+              status: 'ACTIVE',
+            },
+          });
+          await transaction.userAccount.createMany({
+            data: [
+              {
+                id: staffAccountId,
+                email: `member-staff-${randomUUID()}@example.test`,
+                passwordHash: 'integration-test-hash',
+                status: UserAccountStatus.ACTIVE,
+                emailVerifiedAt: new Date(),
+              },
+              {
+                id: memberAccountId,
+                email: `member-self-${randomUUID()}@example.test`,
+                passwordHash: 'integration-test-hash',
+                status: UserAccountStatus.ACTIVE,
+                emailVerifiedAt: new Date(),
+              },
+            ],
+          });
+          await transaction.organizationAssignment.create({
+            data: {
+              userAccountId: staffAccountId,
+              organizationId: organizationIds[0],
+              tenantId: tenantIds[0],
+              role: OrganizationRole.MEMBERSHIP_SECRETARY,
+            },
+          });
+          await transaction.person.createMany({
+            data: [
+              {
+                id: staffPersonId,
+                tenantId: tenantIds[0],
+                givenName: 'Grace',
+                familyName: 'Ndlovu',
+              },
+              {
+                id: memberPersonId,
+                tenantId: tenantIds[0],
+                givenName: 'Sam',
+                familyName: 'Phiri',
+              },
+            ],
+          });
+          await transaction.membership.createMany({
+            data: [
+              {
+                id: staffMembershipId,
+                tenantId: tenantIds[0],
+                organizationId: organizationIds[0],
+                personId: staffPersonId,
+                membershipNumber: 'GR-001',
+                status: MembershipStatus.ACTIVE,
+              },
+              {
+                id: memberMembershipId,
+                tenantId: tenantIds[0],
+                organizationId: organizationIds[0],
+                personId: memberPersonId,
+                membershipNumber: 'GR-002',
+                status: MembershipStatus.ACTIVE,
+              },
+              {
+                id: otherOrganizationMembershipId,
+                tenantId: tenantIds[0],
+                organizationId: otherOrganizationId,
+                personId: staffPersonId,
+                status: MembershipStatus.ACTIVE,
+              },
+            ],
+          });
+          await transaction.accountPersonLink.create({
+            data: {
+              userAccountId: memberAccountId,
+              personId: memberPersonId,
+              tenantId: tenantIds[0],
+            },
+          });
+        });
+
+        const authorization = new MemberAuthorizationService(runtime!);
+        const members = new MembersService(runtime!);
+        const staffContext = await authorization.resolveReadContext(
+          staffAccountId,
+          organizationIds[0],
+        );
+        const staffDirectory = await members.listMembers(staffContext, {
+          q: 'Grace Ndlovu',
+          page: 1,
+          pageSize: 10,
+        });
+        expect(staffDirectory.items.map(({ id }) => id)).toEqual([
+          staffMembershipId,
+        ]);
+
+        const memberContext = await authorization.resolveReadContext(
+          memberAccountId,
+          organizationIds[0],
+        );
+        const selfDirectory = await members.listMembers(memberContext, {});
+        expect(selfDirectory.items.map(({ id }) => id)).toEqual([
+          memberMembershipId,
+        ]);
+        await expect(
+          members.getMember(memberContext, staffMembershipId),
+        ).rejects.toThrow('Member was not found.');
+
+        await expect(
+          authorization.resolveReadContext(
+            staffAccountId,
+            otherOrganizationId,
+          ),
+        ).rejects.toThrow('Membership access is not authorized.');
+        await expect(
+          authorization.resolveReadContext(
+            staffAccountId,
+            organizationIds[1],
+          ),
+        ).rejects.toThrow('Membership access is not authorized.');
+
+        const organizationIsolatedRecords =
+          await runtime!.withTenantOrganizationAndUserAccount(
+            tenantIds[0],
+            otherOrganizationId,
+            staffAccountId,
+            (transaction) =>
+              transaction.membership.findMany({
+                where: { id: staffMembershipId },
+              }),
+          );
+        expect(organizationIsolatedRecords).toEqual([]);
+
+        const tenantIsolatedRecords =
+          await runtime!.withTenantOrganizationAndUserAccount(
+            tenantIds[1],
+            organizationIds[1],
+            staffAccountId,
+            (transaction) =>
+              transaction.membership.findMany({
+                where: { id: staffMembershipId },
+              }),
+          );
+        expect(tenantIsolatedRecords).toEqual([]);
+
+        await expect(
+          runtime!.withTenantOrganizationAndUserAccount(
+            tenantIds[0],
+            organizationIds[0],
+            staffAccountId,
+            (transaction) =>
+              transaction.membership.updateMany({
+                where: { id: staffMembershipId },
+                data: { status: MembershipStatus.INACTIVE },
+              }),
+          ),
+        ).rejects.toThrow();
+      } finally {
+        await setup.$transaction(async (transaction) => {
+          await transaction.$queryRaw`
+            SELECT set_config('app.assignment_admin', 'true', true)
+          `;
+          await transaction.$queryRaw`
+            SELECT set_config('app.member_data_admin', 'true', true)
+          `;
+          await transaction.accountPersonLink.deleteMany({
+            where: { userAccountId: memberAccountId },
+          });
+          await transaction.membership.deleteMany({
+            where: {
+              id: {
+                in: [
+                  staffMembershipId,
+                  memberMembershipId,
+                  otherOrganizationMembershipId,
+                ],
+              },
+            },
+          });
+          await transaction.person.deleteMany({
+            where: { id: { in: [staffPersonId, memberPersonId] } },
+          });
+          await transaction.organizationAssignment.deleteMany({
+            where: { userAccountId: staffAccountId },
+          });
+          await transaction.organization.deleteMany({
+            where: { id: otherOrganizationId },
+          });
+          await transaction.userAccount.deleteMany({
+            where: { id: { in: [staffAccountId, memberAccountId] } },
+          });
+        });
+        await setup.$disconnect();
+      }
+    },
+    120_000,
+  );
 
   it.skipIf(!setupDatabaseUrl)(
     'authorizes only active assignments and enforces first-admin bootstrap controls',

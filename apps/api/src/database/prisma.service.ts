@@ -79,4 +79,39 @@ export class PrismaService
       return operation(transaction);
     });
   }
+
+  async withTenantOrganizationAndUserAccount<T>(
+    tenantId: string,
+    organizationId: string,
+    userAccountId: string,
+    operation: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const normalizedTenantId = tenantId.trim();
+    const normalizedOrganizationId = organizationId.trim();
+    const normalizedUserAccountId = userAccountId.trim();
+
+    if (!TENANT_UUID_PATTERN.test(normalizedTenantId)) {
+      throw new TypeError('Tenant context must be a UUID');
+    }
+    if (!TENANT_UUID_PATTERN.test(normalizedOrganizationId)) {
+      throw new TypeError('Organization context must be a UUID');
+    }
+    if (!TENANT_UUID_PATTERN.test(normalizedUserAccountId)) {
+      throw new TypeError('User account context must be a UUID');
+    }
+
+    return this.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT set_config('app.tenant_id', ${normalizedTenantId}, true)
+      `;
+      await transaction.$queryRaw`
+        SELECT set_config('app.organization_id', ${normalizedOrganizationId}, true)
+      `;
+      await transaction.$queryRaw`
+        SELECT set_config('app.user_account_id', ${normalizedUserAccountId}, true)
+      `;
+
+      return operation(transaction);
+    });
+  }
 }

@@ -10,8 +10,9 @@ available. Verified accounts can sign in and out using revocable PostgreSQL
 sessions, HttpOnly cookies and session-bound CSRF protection. New accounts
 receive no organization, membership, or permissions. Organization assignments
 and assignment-verified organization reads are implemented in a deliberately
-limited scope; organization administration, member data, and protected business
-workflows are not implemented yet.
+limited scope. The workspace member directory and profile are connected to the
+read-only, organization-scoped member APIs; member changes and other protected
+business workflows are not implemented yet.
 Password recovery is available with single-use email links and revokes existing
 sessions when a reset is completed. Users can change their verified email after
 current-password confirmation and verification of the new address. Login
@@ -23,13 +24,13 @@ Tenant context is established only after the API verifies an active
 organization assignment and active organization and tenant. Protected tenant
 reads require an authenticated session and an organization selector; a
 client-supplied tenant ID is never authorization. PostgreSQL row-level security
-and integration tests provide additional tenant isolation. The current policy
-grants only `organization.read` to organization administrators, pastors/church
-leaders, and read-only auditors. This is not the final role matrix and does not
-enable member or other business-data access. Sessions, email verification,
-password recovery, and email-change challenges are stored in PostgreSQL;
-opaque authentication tokens are stored as SHA-256 digests. Passwords use
-Argon2id.
+and integration tests provide additional tenant isolation. The API now has
+read-only, organization-scoped member directory and profile endpoints. Their
+role allowlist is a limited implementation baseline, not the final role
+matrix; member writes and other business workflows remain unavailable.
+Sessions, email verification, password recovery, and email-change challenges
+are stored in PostgreSQL; opaque authentication tokens are stored as SHA-256
+digests. Passwords use Argon2id.
 
 ## Requirements
 
@@ -138,7 +139,27 @@ client-supplied tenant ID. The current endpoints are `GET
 `GET /api/v1/tenants/current/organizations`.
 Only `organization.read` is currently authorized, for organization
 administrators, pastors/church leaders, and read-only auditors. All other roles
-and unimplemented business data remain denied.
+remain denied on these organization metadata endpoints.
+
+## Member directory read foundation
+
+The API exposes `GET /api/v1/members` for a paginated, searchable,
+organization-scoped directory and `GET /api/v1/members/:memberId` for a
+profile. Both require a verified session and an active organization selected
+with the `x-organization-id` header; tenant context is derived from the
+verified assignment. Directory query parameters are `page` (default 1),
+`pageSize` (default 25, maximum 100), `q` (up to 100 characters), and
+`status`.
+
+Organization administrators, pastors/church leaders, membership secretaries,
+and read-only auditors can read the basic directory/profile fields. A member
+can read only their own non-rejected membership when an operator has
+provisioned an explicit one-to-one account/person link. Ministry Leaders and
+unassigned roles remain denied until ministry-scoped authorization is
+implemented. Responses omit date of birth and contact details. The workspace
+member directory and profile use live, read-only responses; member
+creation/updates, membership status changes, requests, transfers, and audit
+history remain unavailable.
 
 The first organization administrator can be provisioned only through the
 controlled operator bootstrap. For local development, after migrations have
