@@ -1,13 +1,13 @@
 # API & Service Communication Contracts
 
-The repository exposes a versioned REST API with 29 HTTP endpoints, consumed by the web client; internal business modules communicate through direct calls. Membership requests now support authenticated self-service submission, requester-owned reads, and organization-scoped review and decisions.
+The repository exposes a versioned REST API with 34 HTTP endpoints, consumed by the web client; internal business modules communicate through direct calls. Membership requests and same-tenant membership transfers support authenticated self-service or organization-scoped workflows with server-enforced authorization.
 
 ## Service Catalog
 
 | Service | Port | Category | Purpose |
 |---|---:|---|---|
 | Web (`@church-erp/web`) | 3000 (development default) | Client | Next.js workspace and public account flows |
-| API (`@church-erp/api`) | 4000 (default; configurable) | API Layer / Business | NestJS REST API, authentication, authorization, membership reads, and dashboard summary |
+| API (`@church-erp/api`) | 4000 (default; configurable) | API Layer / Business | NestJS REST API, authentication, authorization, membership requests/transfers, and dashboard summary |
 | PostgreSQL | Defined by `DATABASE_URL` | Infrastructure | Persistent identity, organization, membership, assignment, and audit data |
 
 The web and API are separate npm workspaces. No Docker Compose, service-discovery, or deployment manifest defining additional services was found in the repository. The database port and production service ports depend on deployment configuration.
@@ -45,6 +45,11 @@ All application routes are prefixed with `/api/v1`. The auth routes apply DTO va
 | Membership requests | POST | `/api/v1/membership-requests/:requestId/verify` | UUID path parameter, `X-Organization-ID`, session cookie, and CSRF header | `MembershipRequest` response; 200 |
 | Membership requests | POST | `/api/v1/membership-requests/:requestId/approve` | UUID path parameter, `X-Organization-ID`, session cookie, and CSRF header | `MembershipRequest` response; 200 |
 | Membership requests | POST | `/api/v1/membership-requests/:requestId/reject` | UUID path parameter, `X-Organization-ID`, session cookie, and CSRF header | `MembershipRequest` response; 200 |
+| Membership transfers | GET | `/api/v1/membership-transfers/organizations` | `X-Organization-ID` and authenticated session | Same-tenant active organization IDs, names, and types |
+| Membership transfers | GET | `/api/v1/membership-transfers` | `ListMembershipTransfersQueryDto`, `X-Organization-ID`, and authenticated session | Paginated transfers visible to the member or assigned Membership Secretary |
+| Membership transfers | POST | `/api/v1/membership-transfers` | `CreateMembershipTransferDto`, `X-Organization-ID`, session cookie, and CSRF header | `MembershipTransfer` response; 201 |
+| Membership transfers | GET | `/api/v1/membership-transfers/:transferId` | UUID path parameter, `X-Organization-ID`, and authenticated session | Visible transfer detail with minimized member data |
+| Membership transfers | POST | `/api/v1/membership-transfers/:transferId/review` | `ReviewMembershipTransferDto`, UUID path parameter, `X-Organization-ID`, session cookie, and CSRF header | Updated `MembershipTransfer`; 200 |
 | Health | GET | `/api/v1/health` | None | Liveness status |
 | Health | GET | `/api/v1/health/ready` | None | Readiness status; 503 when database probe fails |
 
@@ -59,9 +64,11 @@ No metrics-export endpoint or API documentation endpoint was found.
 
 ## DTOs & Contracts
 
-Request classes include `RequestRegistrationDto`, `CompleteRegistrationDto`, `RequestPasswordRecoveryDto`, `CompletePasswordRecoveryDto`, `RequestEmailChangeDto`, `CompleteEmailChangeDto`, `LoginDto`, `CompleteMfaLoginDto`, `StartMfaEnrollmentDto`, `CompleteMfaEnrollmentDto`, `ListMembersQueryDto`, `CreateMembershipRequestDto`, `ListMembershipRequestsQueryDto`, and `ListRequestableOrganizationsQueryDto`. These mutable NestJS classes define request-body or query-parameter roles.
+Request classes include `RequestRegistrationDto`, `CompleteRegistrationDto`, `RequestPasswordRecoveryDto`, `CompletePasswordRecoveryDto`, `RequestEmailChangeDto`, `CompleteEmailChangeDto`, `LoginDto`, `CompleteMfaLoginDto`, `StartMfaEnrollmentDto`, `CompleteMfaEnrollmentDto`, `ListMembersQueryDto`, `CreateMembershipRequestDto`, `ListMembershipRequestsQueryDto`, `ListRequestableOrganizationsQueryDto`, `CreateMembershipTransferDto`, `ReviewMembershipTransferDto`, and `ListMembershipTransfersQueryDto`. These mutable NestJS classes define request-body or query-parameter roles.
 
 Member, dashboard, and membership-request responses are represented by service-level TypeScript types or inline results, not dedicated immutable response DTO classes. Membership request reads are requester-scoped or organization-scoped; request creation uses only the approved name fields and derives contact identity from the verified account. Tenant and auth response shapes are mostly returned as inline objects. No OpenAPI/Swagger, GraphQL, or protobuf schema was found. NestJS uses its standard JSON serialization; there is no custom API serializer identified. Entity and persistence details are documented separately in the data architecture.
+
+Membership transfer responses are inline service-level objects. They expose transfer state and organization names, plus only the member's name and source membership status. Transfer detail includes stage decisions and timestamps without approver account identifiers; contact details and unrelated membership history are omitted.
 
 ## Communication Patterns
 
@@ -70,6 +77,8 @@ Member, dashboard, and membership-request responses are represented by service-l
 - Membership request submission requires a verified signed-in account. The organization finder discloses only active organization ID, name, and type. Requester reads are limited to that account; review and decision endpoints revalidate active organization and Membership Secretary assignment. Organization Administrators and Pastors are denied until scoped permissions are implemented.
 - Requesters cannot verify, approve, or reject their own requests. Approval is rejected if the person has any other active membership in the tenant; the dashboard pending-request count includes both verification and approval stages.
 - Membership request create and decision audit events are written in the same database transaction. Email or other reviewer notifications are not implemented and are not implied by a successful submission or decision.
+- Membership transfers are same-tenant only. A member may initiate for their own active membership; an assigned source Membership Secretary may initiate on their behalf after recording authorization. Source release precedes receiving acceptance; only Membership Secretaries may decide, and an initiator cannot review their own transfer. The receiving reviewer sees only the member's name and source membership status.
+- Transfer completion uses a per-person transaction advisory lock and atomically marks the source membership transferred, creates the receiving active membership, completes the transfer, and writes audit events. A database uniqueness constraint also enforces at most one active membership per person and tenant. Rejection leaves the source membership active. Cross-tenant transfers, cancellation, notifications, and escalation are not implemented.
 - Email verification, password recovery, and email-change messages are sent synchronously through SMTP in the initiating API request. No queue, outbox, or background-job processor was identified.
 - No HTTP client integration, service discovery, gateway aggregation, circuit breaker, or retry policy was found. Database operations use Prisma transactions where needed; the readiness check returns 503 when the database probe fails.
 - Authentication uses opaque server-side sessions. Organization-scoped reads resolve the authenticated account's assignment and active organization server-side; member reads add role and person-link checks. Client-supplied tenant identifiers are not trusted as authorization context.
@@ -93,49 +102,51 @@ sequenceDiagram
     participant Client as "Web Client"
     participant Api as "NestJS API"
     participant Session as "Session Auth Guard"
-    participant Tenant as "Tenant Guard"
-    participant Authorization as "Organization Authorization"
-    participant Controller as "Membership Request Controller"
-    participant Service as "Membership Request Service"
+    participant Access as "Member Access Guard"
+    participant Controller as "Membership Transfer Controller"
+    participant Service as "Membership Transfer Service"
     participant DB as "PostgreSQL"
 
-    Client->>Api: GET /api/v1/membership-requests/organizations
+    Client->>Api: GET /api/v1/membership-transfers/organizations
     Api->>Session: Validate server-side session
     Session-->>Api: Authenticated account
-    Api->>Controller: List minimal requestable organizations
-    Controller->>Service: listRequestableOrganizations
-    Service->>DB: Query active organization ID, name, and type
-    DB-->>Service: Minimal organization results
-    Service-->>Controller: RequestableOrganization page
-    Controller-->>Client: 200 organization list
+    Api->>Access: Resolve active organization and membership role
+    Access-->>Api: Tenant, organization, role, and person context
+    Api->>Controller: List active same-tenant destinations
+    Controller->>Service: listOrganizations
+    Service->>DB: Select active organizations in current tenant
+    DB-->>Service: Minimal organization choices
+    Service-->>Client: 200 organization list
 
-    Client->>Api: POST /api/v1/membership-requests with CSRF
+    Client->>Api: POST transfer with CSRF and organization context
     Api->>Session: Validate session and CSRF token
-    Session-->>Api: Verified account
-    Api->>Controller: CreateMembershipRequestDto
-    Controller->>Service: createRequest with account identity
-    Service->>DB: Resolve active organization and verify account
-    Service->>DB: Create pending request and audit event
-    DB-->>Service: Request in PENDING_VERIFICATION
-    Service-->>Client: 201 MembershipRequest
+    Session-->>Api: Authenticated account
+    Api->>Access: Revalidate source organization access
+    Access-->>Api: Member or Membership Secretary context
+    Api->>Controller: CreateMembershipTransferDto
+    Controller->>Service: createTransfer
+    Service->>DB: Validate active source, same-tenant target, and consent
+    Service->>DB: Insert transfer and transactional audit event
+    DB-->>Service: Transfer PENDING_SOURCE_APPROVAL
+    Service-->>Client: 201 MembershipTransfer
 
-    Client->>Api: POST /membership-requests/id/verify with organization ID
-    Api->>Controller: Authenticate and resolve organization access
-    Controller->>Service: Verify Membership Secretary assignment
-    Service->>DB: Recheck assignment and request state
-    Service->>DB: Set PENDING_APPROVAL and write audit event
-    DB-->>Service: Updated request
-    Service-->>Client: 200 MembershipRequest
-
-    Client->>Api: POST /membership-requests/id/approve with organization ID
-    Api->>Controller: Authenticate and resolve organization access
-    Controller->>Service: Verify Membership Secretary assignment
-    Service->>DB: Check active membership and request state
-    alt No conflicting active membership
-        Service->>DB: Set ACTIVE and write audit event
-        DB-->>Service: Approved request
-        Service-->>Client: 200 MembershipRequest
-    else Active membership already exists
-        Service-->>Client: 409 conflict
+    Client->>Api: POST transfer review decision
+    Api->>Access: Resolve assigned Membership Secretary
+    Access-->>Api: Active source or receiving assignment
+    Api->>Controller: ReviewMembershipTransferDto
+    Controller->>Service: reviewTransfer
+    Service->>DB: Insert stage approval
+    alt Source approves
+        Service->>DB: Set PENDING_RECEIVING_APPROVAL and audit
+        DB-->>Service: Transfer awaiting receiving review
+    else Any reviewer rejects
+        Service->>DB: Set REJECTED and audit
+        DB-->>Service: Source membership remains ACTIVE
+    else Receiving organization approves
+        Service->>DB: Lock person and revalidate source membership
+        Service->>DB: Mark source TRANSFERRED and create target ACTIVE
+        Service->>DB: Complete transfer and write audit events
+        DB-->>Service: Atomic completion committed
     end
+    Service-->>Client: 200 MembershipTransfer
 ```

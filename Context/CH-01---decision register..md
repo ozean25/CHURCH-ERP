@@ -134,6 +134,10 @@ A decision is considered confirmed only where the project history supports it. R
 | DEC-075 | Verified signed-in applicants may use an organization finder that exposes only active organization ID, name, and type, with no tenant or member data. | Confirmed |
 | DEC-076 | A requester cannot verify, approve, or reject their own membership request. | Confirmed |
 | DEC-077 | A person may have at most one active membership per tenant; approving a request is denied while any other active membership exists in that tenant. | Confirmed |
+| DEC-078 | The initial transfer workflow is limited to organizations within the same tenant; cross-tenant transfer is out of scope. | Confirmed |
+| DEC-079 | A member may initiate a transfer of their own active membership. A Membership Secretary assigned to the source organization may initiate on the member's behalf after recording that the member authorized it. | Confirmed |
+| DEC-080 | A transfer requires source Membership Secretary release followed by receiving Membership Secretary acceptance. The source membership remains active until final acceptance; completion changes the source and receiving memberships atomically. | Confirmed |
+| DEC-081 | The receiving organization may see only the member's name and source membership status for transfer review; no contact details or unrelated history are disclosed. | Confirmed |
 
 ## 11. Outstanding Decision Register
 
@@ -142,7 +146,7 @@ The following items require explicit closure before the relevant implementation 
 1. Final tenant-boundary and cross-tenant data-sharing rules.
 2. Final role-permission matrix and delegation rules.
 3. Membership invariants, exceptions, and rejoining behavior beyond the one-active-membership-per-tenant rule.
-4. Transfer initiation, approval, deadlines, and escalation.
+4. Transfer deadlines, cancellation, notification, and escalation policy.
 5. Platform support-access policy.
 6. Session durations and the audited recovery procedure for accounts that lose
    both an authenticator and all one-time recovery codes.

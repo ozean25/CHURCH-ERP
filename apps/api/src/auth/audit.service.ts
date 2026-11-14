@@ -24,13 +24,27 @@ export const MEMBERSHIP_AUDIT_EVENT = {
   REQUEST_REJECTED: 'membership.request.rejected',
 } as const;
 
+export const MEMBERSHIP_TRANSFER_AUDIT_EVENT = {
+  INITIATED: 'membership.transfer.initiated',
+  SOURCE_APPROVED: 'membership.transfer.source_approved',
+  SOURCE_REJECTED: 'membership.transfer.source_rejected',
+  RECEIVING_ACCEPTED: 'membership.transfer.receiving_accepted',
+  RECEIVING_REJECTED: 'membership.transfer.receiving_rejected',
+  COMPLETED: 'membership.transfer.completed',
+} as const;
+
 export type AuthAuditEvent =
   (typeof AUTH_AUDIT_EVENT)[keyof typeof AUTH_AUDIT_EVENT];
 export type MembershipAuditEvent =
   (typeof MEMBERSHIP_AUDIT_EVENT)[keyof typeof MEMBERSHIP_AUDIT_EVENT];
+export type MembershipTransferAuditEvent =
+  (typeof MEMBERSHIP_TRANSFER_AUDIT_EVENT)[keyof typeof MEMBERSHIP_TRANSFER_AUDIT_EVENT];
 
 export type AuditEventInput = {
-  eventType: AuthAuditEvent | MembershipAuditEvent;
+  eventType:
+    | AuthAuditEvent
+    | MembershipAuditEvent
+    | MembershipTransferAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;

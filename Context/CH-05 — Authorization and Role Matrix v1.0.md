@@ -143,15 +143,17 @@ Self-service request submission is available to any authenticated, email-verifie
 | Permission | Meaning |
 |---|---|
 | `transfer.initiate` | Initiate a permitted transfer |
+| `transfer.initiate.own` | Initiate a transfer for the authenticated member's own active membership |
+| `transfer.initiate.on_behalf` | Initiate for a member after recording their authorization; source Membership Secretary only |
 | `transfer.read` | View transfers within the actor's authorized scope |
-| `transfer.review` | Review a transfer |
+| `transfer.source.release` | Release a transfer from the source organization |
 | `transfer.accept` | Accept a transfer on behalf of the receiving organization |
-| `transfer.reject` | Reject a transfer where authorized |
+| `transfer.reject` | Reject a transfer at the actor's current review stage |
 | `transfer.approve.additional` | Provide an additional approval required by governance policy |
 | `duplicate.review` | Review potential duplicate records |
 | `duplicate.resolve` | Resolve a duplicate review through an approved action |
 
-Cross-tenant transfer access requires explicit workflow authorization. These permissions must not become general permission to inspect another tenant.
+The initial workflow is same-tenant only. Members may initiate for their own active membership; Membership Secretaries may act only within an active source or receiving assignment. The initiator cannot decide their own transfer. Receiving-side reads disclose only the member's name and source membership status. Organization Administrators and Pastors have no transfer review authority until scoped permissions are approved and enforced.
 
 ## 4.4 Attendance
 
@@ -258,7 +260,7 @@ Legend:
 | Membership records | Conditional | Limited | Limited | Full | Limited | None | Read-only | Self |
 | Membership request review | None by default | None | None | Full within assigned organization | None | None | None | None |
 | Membership status changes | None by default | Conditional | Conditional | Conditional | None | None | None | None |
-| Transfer processing | Conditional | Conditional | Conditional | Full within workflow | None | None | Read-only if authorized | Initiate where permitted |
+| Transfer processing | None | None | None | Full within assigned source/receiving workflow | None | None | None | Initiate own transfer |
 | Duplicate review | Conditional | Conditional | None by default | Full within workflow | None | None | Read-only if authorized | None |
 | Attendance | Conditional | Full | Full | Limited | Limited | None | Read-only | Own information where supported |
 | Events | Conditional | Full | Full | Limited | Limited | Limited | Read-only | Read-only where published |

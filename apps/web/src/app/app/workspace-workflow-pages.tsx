@@ -6,6 +6,10 @@ import {
   MembershipRequestFormScreen,
   MembershipRequestRecordScreen,
 } from "./membership-request-screens";
+import {
+  MembershipTransferFormScreen,
+  MembershipTransferRecordScreen,
+} from "./membership-transfer-screens";
 
 type Field = {
   label: string;
@@ -42,20 +46,6 @@ const forms: Record<string, FormDefinition> = {
       { label: "Congregation", name: "congregation", type: "select", options: ["Choose a congregation", "Central congregation", "North congregation", "East congregation"], required: true },
       { label: "Membership number", name: "membershipNumber", help: "Optional church-specific identifier." },
       { label: "Membership status", name: "membershipStatus", type: "select", options: ["Pending review", "Active"] },
-    ],
-  },
-  transfers: {
-    eyebrow: "PEOPLE · WORKFLOW",
-    title: "Initiate a transfer",
-    intro: "A preview of the information needed to start a transfer review.",
-    warning: "Transfers can disclose information across organizations. Authority, consent, eligible states, and approvals must be validated before this workflow is connected.",
-    groups: ["Member and destination", "Transfer context"],
-    fields: [
-      { label: "Member reference", name: "memberReference", required: true, help: "In the live system, choose only from members within your authorized scope." },
-      { label: "Receiving organization", name: "receivingOrganization", type: "select", options: ["Choose an authorized destination"], required: true },
-      { label: "Transfer reason", name: "reason", type: "select", options: ["Choose a reason", "Relocation", "Member request", "Other"], required: true },
-      { label: "Effective date", name: "effectiveDate", type: "date" },
-      { label: "Supporting context", name: "context", type: "textarea", wide: true, help: "Share only the minimum information required by the approved process." },
     ],
   },
   attendance: {
@@ -205,13 +195,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
     entries: [["Membership ID", "MEM-1048"], ["Congregation", "Central congregation"], ["Membership status", "Active"], ["Joined", "12 October 2026"], ["Contact", "Not connected in preview"]],
     history: [["12 Oct 2026", "Membership recorded", "Sample event - no audit record exists"], ["08 Oct 2026", "Request reviewed", "Illustrative history only"]],
   },
-  transfers: {
-    title: "Sample member 11",
-    subtitle: "Transfer TR-0248 · synthetic example",
-    status: "Receiving review",
-    entries: [["Transfer reference", "TR-0248"], ["From", "Central congregation"], ["To", "West congregation"], ["Current stage", "Receiving review"], ["Supporting information", "Not shown in preview"]],
-    history: [["06 Nov 2026", "Transfer initiated", "Illustrative workflow event"], ["Next step", "Receiving organization review", "Role and workflow validation required"]],
-  },
   events: {
     title: "Community gathering",
     subtitle: "Event preview · synthetic example",
@@ -272,7 +255,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
 
 const formGroups: Record<string, number[]> = {
   members: [0, 3, 5],
-  transfers: [0, 2],
   attendance: [0, 2],
   events: [0, 2, 5],
   ministries: [0, 2],
@@ -335,6 +317,7 @@ function TextField({ field }: { field: Field }) {
 
 export function WorkspaceFormScreen({ section }: { section: string }) {
   if (section === "requests") return <MembershipRequestFormScreen />;
+  if (section === "transfers") return <MembershipTransferFormScreen />;
   const definition = forms[section];
   if (!definition) return null;
 
@@ -363,18 +346,6 @@ export function WorkspaceFormScreen({ section }: { section: string }) {
       </form>
       <p className="workflow-footnote">Entered values stay in this browser view only. Nothing is sent to a service or stored.</p>
     </>
-  );
-}
-
-function TransferReviewPanel() {
-  const stages: [string, boolean][] = [["Initiated", true], ["Source review", true], ["Receiving review", false], ["Complete", false]];
-  return (
-    <section className="workspace-panel workflow-specific-panel">
-      <div className="workspace-panel-heading"><div><h2>Transfer progress</h2><p>Illustrative state only · no cross-tenant information is connected.</p></div><PreviewBadge>Receiving review</PreviewBadge></div>
-      <ol className="workflow-stage-list">{stages.map(([label, complete], index) => <li className={complete ? "workflow-stage-complete" : ""} key={String(label)}><span>{complete ? "✓" : index + 1}</span><strong>{label}</strong></li>)}</ol>
-      <div className="workflow-disclosure-note"><strong>Minimum disclosure</strong><span>Only details needed by the receiving reviewer should be shared. A parent relationship or shared subscription does not provide general access.</span></div>
-      <div className="workflow-disabled-actions"><button disabled type="button">Request clarification</button><button disabled type="button">Reject transfer</button><button className="workspace-primary-button" disabled type="button">Accept transfer</button></div>
-    </section>
   );
 }
 
@@ -412,7 +383,6 @@ function ExportDetailPanel() {
 }
 
 function WorkflowSpecificPanel({ section }: { section: string }) {
-  if (section === "transfers") return <TransferReviewPanel />;
   if (section === "duplicates") return <DuplicateReviewPanel />;
   if (section === "communications") return <AnnouncementPreviewPanel />;
   if (section === "exports") return <ExportDetailPanel />;
@@ -431,6 +401,9 @@ export function WorkspaceRecordScreen({
   }
   if (section === "requests") {
     return <MembershipRequestRecordScreen requestId={recordId} />;
+  }
+  if (section === "transfers") {
+    return <MembershipTransferRecordScreen transferId={recordId} />;
   }
 
   const detail = details[section];

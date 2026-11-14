@@ -368,20 +368,15 @@ The system must not silently rewrite membership history.
 
 ## 7.3 Primary active membership
 
-The initial policy is that a person may have only one primary active congregation membership at a time.
+The confirmed initial policy is that a person may have at most one `ACTIVE`
+membership per tenant, even when the memberships would be at different
+organizations or branches. Historical and non-active memberships do not violate
+the rule. No exception is currently approved.
 
-Before implementation, the database design must establish how this invariant applies to:
-
-- Independent churches.
-- Branches within one church.
-- Denominational relationships.
-- Pending transfers.
-- Historical membership records.
-- Exceptions explicitly permitted by future policy.
-
-Enforcement must be concurrency-safe. A check performed only in application code is insufficient because concurrent requests can both pass the check.
-
-Use an appropriate database constraint, locking strategy or transaction-safe invariant.
+Approval is serialized for the person and fails while any other active
+membership exists in the tenant. A transfer within the tenant must end or
+transfer the source membership and activate the receiving membership atomically
+so the invariant is preserved.
 
 # 8. Membership Transfer Workflow
 
@@ -397,65 +392,72 @@ The transfer workflow must distinguish:
 - The receiving organization.
 - The person and membership involved.
 - The authorized initiating actor.
-- Required receiving-side verification.
-- Any additional approvals required by the applicable governance policy.
-- The effective date of the transfer.
+- Required source release and receiving acceptance.
+- The effective date recorded by the completion transaction.
+
+The initial implementation supports same-tenant transfers only. Cross-tenant
+transfer, extra approval stages, cancellation, clarification, escalation, and
+notifications are deferred.
 
 ## 8.2 Transfer states
 
-Proposed states:
+The initial transfer states are:
 
 | State | Meaning |
 |---|---|
-| `DRAFT` | Transfer has been started but not submitted |
-| `SUBMITTED` | Transfer has been submitted for processing |
-| `RECEIVING_REVIEW` | Receiving organization is reviewing the request |
-| `AWAITING_ADDITIONAL_APPROVAL` | A required governance approval is outstanding |
-| `ACCEPTED` | Required acceptance conditions have been met |
+| `PENDING_SOURCE_APPROVAL` | Source Membership Secretary release is outstanding |
+| `PENDING_RECEIVING_APPROVAL` | Source release is recorded and receiving acceptance is outstanding |
+| `COMPLETED` | Receiving acceptance and atomic membership transition are complete |
 | `REJECTED` | Transfer has been rejected |
-| `CANCELLED` | Transfer has been cancelled under the permitted policy |
-| `COMPLETED` | Transfer has been finalized |
-| `EXCEPTION_REVIEW` | An unresolved conflict requires authorized review |
-
-The final implementation may simplify these states if equivalent auditability and workflow clarity are preserved.
+Deadlines, cancellation, escalation, and additional approval stages are not in
+the initial implementation.
 
 ## 8.3 Initiating a transfer
 
-**Initiator:** The member or an authorized representative of the originating or receiving organization, subject to the approved policy.
+**Initiator:** The member for their own active membership, or a Membership
+Secretary assigned to the source organization after confirming and recording
+the member's authorization.
 
 ### Preconditions
 
 - The source membership exists.
 - The source membership is eligible for transfer.
 - The receiving organization exists and is active.
-- The actor is authorized to initiate the transfer.
+- The actor is the member or an assigned source Membership Secretary.
+- A member initiating for themselves is the authorizing actor; a source
+  Membership Secretary initiating on the member's behalf must record that
+  authorization.
+- Source and target organizations belong to the same tenant.
 - No conflicting active transfer exists.
 - The person and source membership are linked correctly.
 - Required initial information is available.
 
 ### Workflow
 
-1. The actor initiates the transfer.
-2. The system validates the actor and source membership.
-3. The system validates the receiving organization.
-4. The system checks for an existing conflicting transfer.
-5. The system creates a transfer record.
-6. The source membership enters `TRANSFER_PENDING` where the policy requires it.
-7. The transfer enters `RECEIVING_REVIEW`.
-8. The system records the initiating actor and relevant reason.
-9. The system notifies the appropriate receiving-side representatives.
-10. The system exposes only the information required for review.
+1. The actor initiates the transfer from an active source membership.
+2. The system validates the actor, member authorization, source membership,
+   same-tenant target organization, and absence of another open transfer.
+3. The transfer enters `PENDING_SOURCE_APPROVAL`; the source membership
+   remains `ACTIVE` while the decision is pending.
+4. An assigned source Membership Secretary releases or rejects the transfer.
+   Release moves the transfer to `PENDING_RECEIVING_APPROVAL`.
+5. An assigned receiving Membership Secretary accepts or rejects the transfer.
+6. On acceptance, one transaction marks the source membership `TRANSFERRED`,
+   creates the receiving `ACTIVE` membership, completes the transfer, and
+   records audit events.
+7. The initiator cannot approve or reject their own transfer.
+
+The receiving organization sees only the member's name and source membership
+status. Contact details and unrelated history are not disclosed. No notification
+or deadline is implied by these state changes.
 
 ## 8.4 Receiving-side review
 
-The receiving organization must independently determine whether it can accept the transfer.
+The receiving Membership Secretary independently accepts or rejects a transfer
+after source release.
 
-The authorized reviewer may:
-
-- Accept the transfer, subject to remaining approvals.
-- Reject the transfer with a recorded reason.
-- Request additional information through a controlled process.
-- Escalate an unresolved identity or governance issue.
+Clarification requests, rejection reasons, and escalation are not part of the
+initial API contract.
 
 The receiving organization must not gain unrestricted access to the originating church's membership records during review.
 
@@ -463,15 +465,9 @@ A transfer request must not expose pastoral notes or unrelated sensitive informa
 
 ## 8.5 Additional approvals
 
-Some organizations may require an additional approval from a pastor, membership committee or another authorized authority.
-
-The approval requirements must be configurable within controlled governance rules.
-
-If the originating organization's approval is mandatory under its approved policy, the system must not bypass that requirement.
-
-If the originating organization is not required to approve the transfer, it must not be able to block completion indefinitely merely by ignoring the notification.
-
-The system must support escalation for overdue decisions where the governing policy permits it.
+Additional pastor, committee, or governance approvals are deferred. The initial
+workflow requires exactly source Membership Secretary release followed by
+receiving Membership Secretary acceptance.
 
 ## 8.6 Transfer completion
 
@@ -479,8 +475,7 @@ A transfer may be completed only when:
 
 - The source membership is valid.
 - The receiving organization has accepted the transfer.
-- All mandatory approvals have been completed.
-- No unresolved blocking exception exists.
+- Both required Membership Secretary decisions have been approved.
 - The operation remains authorized.
 - The membership invariant can be preserved.
 
@@ -496,26 +491,24 @@ Within a controlled database transaction, the system must:
 6. Preserve the source membership's history.
 7. Record the effective date and completion details.
 8. Mark the transfer `COMPLETED`.
-9. Write the required audit events or transactional outbox records.
+9. Write the required audit events.
 10. Commit the transaction.
 
 The system must not leave the source and receiving records in contradictory states if a database operation fails.
 
-Notifications should be delivered asynchronously after the committed transaction. Notification failure must not silently reverse a successfully committed transfer.
+Notifications and transactional outbox delivery are not implemented.
 
 ## 8.7 Transfer rejection and cancellation
 
-When a transfer is rejected or cancelled:
+When a transfer is rejected:
 
 - The actor must have authority to perform that action.
-- The reason must be recorded where required.
-- The transfer must enter the appropriate terminal state.
-- Any provisional source-membership status must be restored when policy requires it.
+- The transfer must enter `REJECTED`.
+- The source membership remains `ACTIVE`.
 - The operation must be safe to retry.
-- Relevant parties must be notified.
 - The action must be audited.
 
-A cancelled transfer must not delete its history.
+Cancellation is deferred; a rejected transfer retains its history.
 
 ## 8.8 Conflicting transfers
 
@@ -529,9 +522,12 @@ If multiple transfer requests exist for the same membership:
 
 Use database-level concurrency protection, not merely frontend warnings.
 
-# 9. Cross-Tenant Transfer Architecture
+# 9. Deferred Cross-Tenant Transfer Architecture
 
-Transfers may cross tenant boundaries.
+The initial implementation does not permit transfers across tenant boundaries.
+Any future cross-tenant transfer requires a separate approved design and
+implementation; the following controls are requirements for that future work,
+not behavior available in the initial workflow.
 
 The database must not weaken tenant isolation to make this convenient.
 

@@ -432,7 +432,10 @@ Requirements:
 - Account deactivation must not automatically terminate membership.
 - Membership approval must not automatically create an administrator assignment.
 
-The one-active-membership rule requires a precise definition of what counts as an active primary congregational membership. It should be enforced by an appropriate database constraint or transaction-safe mechanism once the model is finalized.
+For the confirmed initial policy, any `ACTIVE` membership in the tenant counts,
+regardless of organization. Approval must serialize checks for the same person
+and reject while another active membership exists. Transfer completion must
+preserve the invariant transactionally.
 
 ## 6.8 `MembershipHistory`
 
@@ -455,7 +458,7 @@ Free-text reason fields must not become a place to store unnecessary sensitive p
 
 ## 6.9 `MembershipTransfer`
 
-Represents a transfer request between congregations.
+Represents a transfer request between organizations in the same tenant.
 
 | Field | Purpose |
 |---|---|
@@ -466,23 +469,22 @@ Represents a transfer request between congregations.
 | `target_organization_id` | Receiving congregation |
 | `status` | Transfer workflow state |
 | `initiated_by_account_id` | Initiating actor |
+| `member_account_id` | Linked member account allowed to read their own transfer, when available |
+| `member_authorization_confirmed_at` | Time the initiating member's authorization was confirmed |
 | `initiated_at` | Initiation timestamp |
 | `resolved_at` | Resolution timestamp |
 | `created_at` | Creation timestamp |
 | `updated_at` | Last update timestamp |
 
-The final workflow must determine how cross-tenant transfers are represented.
-
-Do not assume that the source and target organizations share a tenant. The design must explicitly support authorized cross-tenant transfer workflows without granting unrestricted access to either tenant.
-
 Requirements:
 
 - Source and target organizations must be valid and distinct.
-- The initiating actor must be authorized.
-- Receiving-organization acceptance is required under the accepted transfer policy.
-- Former-organization notification and configurable additional approvals must be supported.
+- Source and target organizations must share a tenant.
+- The member may initiate their own transfer; an assigned source Membership Secretary may initiate on their behalf only after recording the member's authorization.
+- Source Membership Secretary release and receiving Membership Secretary acceptance are both required.
+- Receiving reviewers see only the member's name and source membership status.
 - Conflicting active transfers must be prevented.
-- Successful transfer must preserve historical membership information.
+- The source membership remains active until receiving acceptance. Completion transfers the source membership and activates the receiving membership atomically.
 - The operation must be safe under retries and concurrent requests.
 
 ## 6.10 `TransferApproval`
@@ -495,9 +497,10 @@ Records approval decisions associated with a transfer.
 | `transfer_id` | Transfer reference |
 | `organization_id` | Organization whose decision is recorded |
 | `approver_account_id` | Approving or rejecting actor |
+| `stage` | Source release or receiving acceptance |
 | `decision` | Approved, rejected or another defined decision |
 | `decided_at` | Decision timestamp |
-| `reason_code` | Optional controlled reason |
+| `reason_code` | Optional controlled reason code |
 
 The schema and workflow must prevent unauthorized decisions, duplicate conflicting approvals and self-approval where the applicable policy requires separation of duties.
 

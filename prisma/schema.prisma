@@ -54,6 +54,23 @@ enum MembershipStatus {
   REJECTED
 }
 
+enum MembershipTransferStatus {
+  PENDING_SOURCE_APPROVAL
+  PENDING_RECEIVING_APPROVAL
+  COMPLETED
+  REJECTED
+}
+
+enum TransferApprovalStage {
+  SOURCE_RELEASE
+  RECEIVING_ACCEPTANCE
+}
+
+enum TransferApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
 enum UserAccountStatus {
   PENDING_VERIFICATION
   ACTIVE
@@ -69,6 +86,8 @@ model Tenant {
   persons       Person[]
   memberships   Membership[]
   auditEvents   AuditEvent[]
+  transfers     MembershipTransfer[]
+  transferApprovals TransferApproval[]
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -93,6 +112,9 @@ model UserAccount {
   organizationAssignments   OrganizationAssignment[]
   accountPersonLink          AccountPersonLink?
   requestedMemberships      Membership[]                @relation("MembershipRequester")
+  initiatedTransfers        MembershipTransfer[]        @relation("TransferInitiator")
+  memberTransfers           MembershipTransfer[]        @relation("TransferMemberAccount")
+  transferApprovals         TransferApproval[]
   createdAt                  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -243,6 +265,9 @@ model Organization {
   auditEvents AuditEvent[]
   assignments OrganizationAssignment[]
   memberships Membership[]
+  sourceTransfers MembershipTransfer[] @relation("TransferSourceOrganization")
+  targetTransfers MembershipTransfer[] @relation("TransferTargetOrganization")
+  transferApprovals TransferApproval[]
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -312,13 +337,64 @@ model Membership {
   organization     Organization     @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   person           Person           @relation(fields: [personId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   requestedByAccount UserAccount?   @relation("MembershipRequester", fields: [requestedByAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  transferRequests MembershipTransfer[]
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([id, tenantId], map: "memberships_id_tenant_id_key")
+  @@unique([id, organizationId, tenantId], map: "memberships_id_org_tenant_key")
   @@index([tenantId, organizationId, status], map: "memberships_tenant_org_status_idx")
   @@index([tenantId, organizationId, membershipNumber], map: "memberships_org_number_idx")
   @@index([tenantId, organizationId, personId], map: "memberships_org_person_idx")
   @@index([requestedByAccountId, status], map: "memberships_requester_status_idx")
   @@map("memberships")
+}
+
+model MembershipTransfer {
+  id                            String                   @id @default(uuid()) @db.Uuid
+  tenantId                      String                   @map("tenant_id") @db.Uuid
+  membershipId                  String                   @map("membership_id") @db.Uuid
+  sourceOrganizationId          String                   @map("source_organization_id") @db.Uuid
+  targetOrganizationId          String                   @map("target_organization_id") @db.Uuid
+  initiatedByAccountId           String                   @map("initiated_by_account_id") @db.Uuid
+  memberAccountId                String?                  @map("member_account_id") @db.Uuid
+  memberAuthorizationConfirmedAt DateTime                 @map("member_authorization_confirmed_at") @db.Timestamptz(6)
+  status                         MembershipTransferStatus @default(PENDING_SOURCE_APPROVAL)
+  initiatedAt                    DateTime                 @default(now()) @map("initiated_at") @db.Timestamptz(6)
+  resolvedAt                     DateTime?                @map("resolved_at") @db.Timestamptz(6)
+  tenant                         Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  membership                     Membership               @relation(fields: [membershipId, sourceOrganizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  sourceOrganization             Organization             @relation("TransferSourceOrganization", fields: [sourceOrganizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  targetOrganization             Organization             @relation("TransferTargetOrganization", fields: [targetOrganizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  initiatedBy                    UserAccount              @relation("TransferInitiator", fields: [initiatedByAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  memberAccount                  UserAccount?             @relation("TransferMemberAccount", fields: [memberAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  approvals                      TransferApproval[]
+  createdAt                      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([id, tenantId], map: "membership_transfers_id_tenant_id_key")
+  @@index([tenantId, sourceOrganizationId, status, initiatedAt], map: "membership_transfers_source_queue_idx")
+  @@index([tenantId, targetOrganizationId, status, initiatedAt], map: "membership_transfers_target_queue_idx")
+  @@index([memberAccountId, initiatedAt], map: "membership_transfers_member_idx")
+  @@index([initiatedByAccountId, initiatedAt], map: "membership_transfers_initiator_idx")
+  @@map("membership_transfers")
+}
+
+model TransferApproval {
+  id                String                  @id @default(uuid()) @db.Uuid
+  tenantId          String                  @map("tenant_id") @db.Uuid
+  transferId        String                  @map("transfer_id") @db.Uuid
+  organizationId    String                  @map("organization_id") @db.Uuid
+  approverAccountId String                  @map("approver_account_id") @db.Uuid
+  stage             TransferApprovalStage
+  decision          TransferApprovalDecision
+  decidedAt         DateTime                @default(now()) @map("decided_at") @db.Timestamptz(6)
+  tenant            Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  transfer          MembershipTransfer      @relation(fields: [transferId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  organization      Organization            @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  approver          UserAccount             @relation(fields: [approverAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([transferId, stage], map: "transfer_approvals_transfer_stage_key")
+  @@index([tenantId, organizationId, decidedAt], map: "transfer_approvals_org_decided_idx")
+  @@map("transfer_approvals")
 }

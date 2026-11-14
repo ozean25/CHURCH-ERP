@@ -14,6 +14,7 @@ import { HealthController } from './health/health.controller';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { MembersModule } from './members/members.module';
 import { MembershipRequestsModule } from './membership-requests/membership-requests.module';
+import { MembershipTransfersModule } from './membership-transfers/membership-transfers.module';
 import { TenantModule } from './tenant/tenant.module';
 
 @Module({
@@ -24,6 +25,7 @@ import { TenantModule } from './tenant/tenant.module';
     DashboardModule,
     MembersModule,
     MembershipRequestsModule,
+    MembershipTransfersModule,
     TenantModule,
   ],
   controllers: [HealthController],

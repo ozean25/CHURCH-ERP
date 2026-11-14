@@ -8,6 +8,7 @@ import {
 } from "./account-session-screens";
 import { getDashboardSummary, type DashboardSummary } from "./dashboard-api";
 import { MembershipRequestsScreen } from "./membership-request-screens";
+import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { MembersScreen } from "./members-screen";
 
 const eventCards = [
@@ -225,22 +226,7 @@ function RequestsScreen() {
 }
 
 function TransfersScreen() {
-  const transfers = [
-    ["TR-0248", "Sample member 11", "Central", "West congregation", "Receiving review"],
-    ["TR-0247", "Sample member 12", "North congregation", "Central", "Source review"],
-    ["TR-0246", "Sample member 13", "East congregation", "Central", "Completed"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="PEOPLE · WORKFLOW" title="Membership transfers" description="Track transfer progress while keeping each decision and organization boundary clear." action="Initiate transfer" actionHref="/app/transfers/new" />
-      <div className="workspace-section-caption"><span>Illustrative transfer queue</span><span>Cross-organization actions require explicit authorization</span></div>
-      <div className="workspace-workflow-summary"><MetricCard label="All transfers" value="8" note="Illustrative total" /><MetricCard label="Awaiting your review" value="3" note="Illustrative queue" tone="amber" /><MetricCard label="Completed this month" value="5" note="Illustrative total" tone="green" /></div>
-      <section className="workspace-panel workspace-list-panel"><div className="workspace-list-toolbar"><div><h2>Recent transfers</h2><p>Fictional examples · no workflow decisions are saved</p></div><button className="workspace-select-button" disabled type="button">All transfers <span aria-hidden="true">⌄</span></button></div>
-        <div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Reference</th><th>Member</th><th>From</th><th>To</th><th>Stage</th></tr></thead><tbody>        {transfers.map(([id, name, from, to, stage]) => <tr key={id}><td className="workspace-muted-cell"><Link className="workspace-record-link" href={`/app/transfers/${id}`}>{id}</Link></td><td><Link className="workspace-record-link" href={`/app/transfers/${id}`}><strong>{name}</strong></Link></td><td>{from}</td><td>{to}</td><td><StatusBadge>{stage}</StatusBadge></td></tr>)}</tbody></table></div>
-      </section>
-      <div className="workspace-inline-notice"><strong>Workflow note</strong><span>Transfer requirements, approvals, and cross-tenant access rules must be confirmed before these controls are connected.</span></div>
-    </>
-  );
+  return <MembershipTransfersScreen />;
 }
 
 function AttendanceScreen() {
