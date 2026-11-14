@@ -1,0 +1,700 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  MembershipStatus,
+  OrganizationRole,
+  OrganizationStatus,
+  Prisma,
+  TenantStatus,
+} from '@prisma/client';
+import {
+  AuditService,
+  MEMBERSHIP_AUDIT_EVENT,
+  MembershipAuditEvent,
+} from '../auth/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { MemberReadContext } from '../members/member-authorization.service';
+import {
+  CreateMembershipRequestDto,
+  DEFAULT_REQUEST_PAGE_SIZE,
+  ListMembershipRequestsQueryDto,
+  ListRequestableOrganizationsQueryDto,
+  MAX_REQUEST_PAGE_SIZE,
+  RequestableOrganization,
+  REVIEWABLE_REQUEST_STATUSES,
+} from './membership-requests.dto';
+
+const ACCESS_DENIED_MESSAGE = 'Membership request access is not authorized.';
+const ORGANIZATION_UNAVAILABLE_MESSAGE =
+  'The selected organization is not available for membership requests.';
+
+type MembershipRequestRecord = {
+  id: string;
+  tenantId: string;
+  organizationId: string;
+  requestedByAccountId: string | null;
+  status: MembershipStatus;
+  createdAt: Date;
+  joinedAt: Date | null;
+  person: {
+    id: string;
+    givenName: string;
+    middleName: string | null;
+    familyName: string | null;
+  };
+};
+
+function toRequestResponse(record: MembershipRequestRecord) {
+  const { person } = record;
+  const displayName = [person.givenName, person.middleName, person.familyName]
+    .filter((name): name is string => Boolean(name?.trim()))
+    .join(' ');
+
+  return {
+    id: record.id,
+    organizationId: record.organizationId,
+    status: record.status,
+    submittedAt: record.createdAt,
+    joinedAt: record.joinedAt,
+    person: {
+      id: person.id,
+      givenName: person.givenName,
+      middleName: person.middleName,
+      familyName: person.familyName,
+      displayName,
+    },
+  };
+}
+
+@Injectable()
+export class MembershipRequestsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async listRequestableOrganizations(
+    query: ListRequestableOrganizationsQueryDto,
+  ) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? DEFAULT_REQUEST_PAGE_SIZE;
+    if (
+      pageSize > MAX_REQUEST_PAGE_SIZE ||
+      !Number.isSafeInteger((page - 1) * pageSize)
+    ) {
+      throw new BadRequestException('Organization pagination is invalid.');
+    }
+
+    const rows = await this.prisma.$queryRaw<RequestableOrganization[]>`
+      SELECT "id", "name", "type"
+      FROM public.list_requestable_organizations(
+        ${query.q?.trim() ?? ''},
+        ${pageSize + 1},
+        ${(page - 1) * pageSize}
+      )
+    `;
+    const hasMore = rows.length > pageSize;
+
+    return {
+      items: rows.slice(0, pageSize),
+      page,
+      pageSize,
+      hasMore,
+    };
+  }
+
+  async createRequest(
+    userAccountId: string,
+    request: CreateMembershipRequestDto,
+  ) {
+    const [target] = await this.prisma.$queryRaw<
+      Array<{ organization_id: string; tenant_id: string }>
+    >`
+      SELECT "organization_id", "tenant_id"
+      FROM public.resolve_requestable_organization(${request.organizationId}::uuid)
+    `;
+    if (!target) {
+      throw new NotFoundException(ORGANIZATION_UNAVAILABLE_MESSAGE);
+    }
+
+    return this.prisma.withTenantOrganizationAndUserAccount(
+      target.tenant_id,
+      target.organization_id,
+      userAccountId,
+      async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT set_config('app.membership_request_action', 'true', true)
+        `;
+        await transaction.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${userAccountId}, 0))
+        `;
+
+        const [account, organization] = await Promise.all([
+          transaction.userAccount.findFirst({
+            where: {
+              id: userAccountId,
+              status: 'ACTIVE',
+              emailVerifiedAt: { not: null },
+            },
+            select: { id: true },
+          }),
+          transaction.organization.findFirst({
+            where: {
+              id: target.organization_id,
+              tenantId: target.tenant_id,
+              status: OrganizationStatus.ACTIVE,
+              tenant: { status: TenantStatus.ACTIVE },
+            },
+            select: { id: true },
+          }),
+        ]);
+        if (!account) {
+          throw new ForbiddenException('A verified account is required.');
+        }
+        if (!organization) {
+          throw new NotFoundException(ORGANIZATION_UNAVAILABLE_MESSAGE);
+        }
+
+        const personLink = await transaction.accountPersonLink.findFirst({
+          where: { userAccountId },
+          select: { personId: true, tenantId: true },
+        });
+        if (personLink && personLink.tenantId !== target.tenant_id) {
+          throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+        }
+
+        let personId = personLink?.personId;
+        if (!personId) {
+          if (!request.givenName?.trim()) {
+            throw new BadRequestException('A given name is required.');
+          }
+          const person = await transaction.person.create({
+            data: {
+              tenantId: target.tenant_id,
+              givenName: request.givenName.trim(),
+              middleName: request.middleName?.trim() || null,
+              familyName: request.familyName?.trim() || null,
+            },
+            select: { id: true },
+          });
+          personId = person.id;
+        }
+
+        const existingMembership = await transaction.membership.findFirst({
+          where: {
+            tenantId: target.tenant_id,
+            organizationId: target.organization_id,
+            personId,
+            status: { not: MembershipStatus.REJECTED },
+          },
+          select: { id: true },
+        });
+        if (existingMembership) {
+          throw new ConflictException(
+            'A membership record already exists for this person and organization.',
+          );
+        }
+
+        const membership = await transaction.membership.create({
+          data: {
+            tenantId: target.tenant_id,
+            organizationId: target.organization_id,
+            personId,
+            requestedByAccountId: userAccountId,
+            status: MembershipStatus.PENDING_VERIFICATION,
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            organizationId: true,
+            requestedByAccountId: true,
+            status: true,
+            createdAt: true,
+            joinedAt: true,
+            person: {
+              select: {
+                id: true,
+                givenName: true,
+                middleName: true,
+                familyName: true,
+              },
+            },
+          },
+        });
+
+        if (!personLink) {
+          await transaction.accountPersonLink.create({
+            data: {
+              userAccountId,
+              personId,
+              tenantId: target.tenant_id,
+            },
+            select: { id: true },
+          });
+        }
+
+        await this.audit.record(
+          {
+            eventType: MEMBERSHIP_AUDIT_EVENT.REQUEST_SUBMITTED,
+            tenantId: target.tenant_id,
+            organizationId: target.organization_id,
+            actorAccountId: userAccountId,
+            targetType: 'membership',
+            targetId: membership.id,
+            metadata: { status: MembershipStatus.PENDING_VERIFICATION },
+          },
+          transaction,
+        );
+
+        return toRequestResponse(membership);
+      },
+    );
+  }
+
+  async listMyRequests(
+    userAccountId: string,
+    query: ListMembershipRequestsQueryDto,
+  ) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? DEFAULT_REQUEST_PAGE_SIZE;
+    if (
+      pageSize > MAX_REQUEST_PAGE_SIZE ||
+      !Number.isSafeInteger((page - 1) * pageSize)
+    ) {
+      throw new BadRequestException('Membership request pagination is invalid.');
+    }
+
+    return this.prisma.withUserAccount(
+      userAccountId,
+      async (transaction) => {
+        const where: Prisma.MembershipWhereInput = {
+          requestedByAccountId: userAccountId,
+        };
+        const [records, total] = await Promise.all([
+          transaction.membership.findMany({
+            where,
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            select: {
+              id: true,
+              tenantId: true,
+              organizationId: true,
+              requestedByAccountId: true,
+              status: true,
+              createdAt: true,
+              joinedAt: true,
+              person: {
+                select: {
+                  id: true,
+                  givenName: true,
+                  middleName: true,
+                  familyName: true,
+                },
+              },
+            },
+          }),
+          transaction.membership.count({ where }),
+        ]);
+
+        let organizationNames = new Map<string, string>();
+        if (records.length > 0) {
+          const tenantIds = new Set(records.map(({ tenantId }) => tenantId));
+          if (tenantIds.size !== 1) {
+            throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+          }
+          const tenantId = records[0].tenantId;
+          await transaction.$queryRaw`
+            SELECT set_config('app.tenant_id', ${tenantId}, true)
+          `;
+          const organizations = await transaction.organization.findMany({
+            where: {
+              tenantId,
+              id: { in: records.map(({ organizationId }) => organizationId) },
+            },
+            select: { id: true, name: true },
+          });
+          organizationNames = new Map(
+            organizations.map(({ id, name }) => [id, name]),
+          );
+        }
+
+        return {
+          items: records.map((record) => ({
+            ...toRequestResponse(record),
+            organizationName:
+              organizationNames.get(record.organizationId) ??
+              'Organization no longer available',
+          })),
+          page,
+          pageSize,
+          total,
+        };
+      },
+    );
+  }
+
+  async listRequests(
+    context: MemberReadContext,
+    query: ListMembershipRequestsQueryDto,
+  ) {
+    const { page, pageSize } = this.getPage(query.page, query.pageSize);
+    return this.prisma.withTenantOrganizationAndUserAccount(
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
+      async (transaction) => {
+        await this.assertReviewer(transaction, context);
+        const statuses = query.status
+          ? [query.status]
+          : [...REVIEWABLE_REQUEST_STATUSES];
+        const where: Prisma.MembershipWhereInput = {
+          tenantId: context.tenantId,
+          organizationId: context.organizationId,
+          requestedByAccountId: { not: null },
+          status: { in: statuses },
+        };
+        const [records, total] = await Promise.all([
+          transaction.membership.findMany({
+            where,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            select: {
+              id: true,
+              tenantId: true,
+              organizationId: true,
+              requestedByAccountId: true,
+              status: true,
+              createdAt: true,
+              joinedAt: true,
+              person: {
+                select: {
+                  id: true,
+                  givenName: true,
+                  middleName: true,
+                  familyName: true,
+                },
+              },
+            },
+          }),
+          transaction.membership.count({ where }),
+        ]);
+
+        return {
+          items: records.map(toRequestResponse),
+          page,
+          pageSize,
+          total,
+        };
+      },
+    );
+  }
+
+  async getRequest(context: MemberReadContext, requestId: string) {
+    return this.prisma.withTenantOrganizationAndUserAccount(
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
+      async (transaction) => {
+        await this.assertReviewer(transaction, context);
+        const record = await transaction.membership.findFirst({
+          where: {
+            id: requestId,
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+            requestedByAccountId: { not: null },
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            organizationId: true,
+            requestedByAccountId: true,
+            status: true,
+            createdAt: true,
+            joinedAt: true,
+            person: {
+              select: {
+                id: true,
+                givenName: true,
+                middleName: true,
+                familyName: true,
+              },
+            },
+          },
+        });
+        if (!record) {
+          throw new NotFoundException('Membership request was not found.');
+        }
+        return toRequestResponse(record);
+      },
+    );
+  }
+
+  async getMyRequest(userAccountId: string, requestId: string) {
+    return this.prisma.withUserAccount(userAccountId, async (transaction) => {
+      const record = await transaction.membership.findFirst({
+        where: {
+          id: requestId,
+          requestedByAccountId: userAccountId,
+        },
+        select: {
+          id: true,
+          tenantId: true,
+          organizationId: true,
+          requestedByAccountId: true,
+          status: true,
+          createdAt: true,
+          joinedAt: true,
+          person: {
+            select: {
+              id: true,
+              givenName: true,
+              middleName: true,
+              familyName: true,
+            },
+          },
+        },
+      });
+      if (!record) {
+        throw new NotFoundException('Membership request was not found.');
+      }
+
+      await transaction.$queryRaw`
+        SELECT set_config('app.tenant_id', ${record.tenantId}, true)
+      `;
+      const organization = await transaction.organization.findFirst({
+        where: {
+          id: record.organizationId,
+          tenantId: record.tenantId,
+        },
+        select: { name: true },
+      });
+      return {
+        ...toRequestResponse(record),
+        organizationName:
+          organization?.name ?? 'Organization no longer available',
+      };
+    });
+  }
+
+  async verifyRequest(context: MemberReadContext, requestId: string) {
+    return this.transitionRequest(
+      context,
+      requestId,
+      MembershipStatus.PENDING_VERIFICATION,
+      MembershipStatus.PENDING_APPROVAL,
+      MEMBERSHIP_AUDIT_EVENT.REQUEST_VERIFIED,
+    );
+  }
+
+  async approveRequest(context: MemberReadContext, requestId: string) {
+    return this.transitionRequest(
+      context,
+      requestId,
+      MembershipStatus.PENDING_APPROVAL,
+      MembershipStatus.ACTIVE,
+      MEMBERSHIP_AUDIT_EVENT.REQUEST_APPROVED,
+      true,
+    );
+  }
+
+  async rejectRequest(context: MemberReadContext, requestId: string) {
+    return this.transitionRequest(
+      context,
+      requestId,
+      MembershipStatus.PENDING_APPROVAL,
+      MembershipStatus.REJECTED,
+      MEMBERSHIP_AUDIT_EVENT.REQUEST_REJECTED,
+    );
+  }
+
+  private async transitionRequest(
+    context: MemberReadContext,
+    requestId: string,
+    expectedStatus: MembershipStatus,
+    nextStatus: MembershipStatus,
+    eventType: MembershipAuditEvent,
+    activate = false,
+  ) {
+    return this.prisma.withTenantOrganizationAndUserAccount(
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
+      async (transaction) => {
+        await this.assertReviewer(transaction, context);
+        let record = await transaction.membership.findFirst({
+          where: {
+            id: requestId,
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+            requestedByAccountId: { not: null },
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            organizationId: true,
+            requestedByAccountId: true,
+            personId: true,
+            status: true,
+            createdAt: true,
+            joinedAt: true,
+            person: {
+              select: {
+                id: true,
+                givenName: true,
+                middleName: true,
+                familyName: true,
+              },
+            },
+          },
+        });
+        if (!record) {
+          throw new NotFoundException('Membership request was not found.');
+        }
+        if (record.requestedByAccountId === context.userAccountId) {
+          throw new ForbiddenException(
+            'You cannot decide your own membership request.',
+          );
+        }
+        if (record.status !== expectedStatus) {
+          throw new ConflictException(
+            'The membership request is not in the required state.',
+          );
+        }
+
+        if (activate) {
+          await transaction.$queryRaw`
+            SELECT pg_advisory_xact_lock(hashtextextended(${record.personId}, 1))
+          `;
+          const activeMembership = await transaction.membership.findFirst({
+            where: {
+              tenantId: context.tenantId,
+              personId: record.personId,
+              status: MembershipStatus.ACTIVE,
+              id: { not: record.id },
+            },
+            select: { id: true },
+          });
+          if (activeMembership) {
+            throw new ConflictException(
+              'An active membership already exists for this person in the tenant.',
+            );
+          }
+        }
+
+        const update = await transaction.membership.updateMany({
+          where: {
+            id: record.id,
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+            status: expectedStatus,
+          },
+          data: {
+            status: nextStatus,
+            ...(activate ? { joinedAt: new Date() } : {}),
+          },
+        });
+        if (update.count !== 1) {
+          throw new ConflictException(
+            'The membership request changed before the decision was recorded.',
+          );
+        }
+
+        await this.audit.record(
+          {
+            eventType,
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+            actorAccountId: context.userAccountId,
+            targetType: 'membership',
+            targetId: record.id,
+            metadata: {
+              fromStatus: expectedStatus,
+              toStatus: nextStatus,
+            },
+          },
+          transaction,
+        );
+
+        const updatedRecord = await transaction.membership.findFirstOrThrow({
+          where: {
+            id: record.id,
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            organizationId: true,
+            requestedByAccountId: true,
+            status: true,
+            createdAt: true,
+            joinedAt: true,
+            person: {
+              select: {
+                id: true,
+                givenName: true,
+                middleName: true,
+                familyName: true,
+              },
+            },
+          },
+        });
+        return toRequestResponse(updatedRecord);
+      },
+    );
+  }
+
+  private getPage(pageInput?: number, pageSizeInput?: number) {
+    const page = pageInput ?? 1;
+    const pageSize = pageSizeInput ?? DEFAULT_REQUEST_PAGE_SIZE;
+    if (
+      pageSize > MAX_REQUEST_PAGE_SIZE ||
+      !Number.isSafeInteger((page - 1) * pageSize)
+    ) {
+      throw new BadRequestException('Membership request pagination is invalid.');
+    }
+    return { page, pageSize };
+  }
+
+  private async assertReviewer(
+    transaction: Prisma.TransactionClient,
+    context: MemberReadContext,
+  ): Promise<void> {
+    if (context.role !== OrganizationRole.MEMBERSHIP_SECRETARY) {
+      throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+    }
+
+    const [organization, assignment] = await Promise.all([
+      transaction.organization.findFirst({
+        where: {
+          id: context.organizationId,
+          tenantId: context.tenantId,
+          status: OrganizationStatus.ACTIVE,
+          tenant: { status: TenantStatus.ACTIVE },
+        },
+        select: { id: true },
+      }),
+      transaction.organizationAssignment.findFirst({
+        where: {
+          userAccountId: context.userAccountId,
+          tenantId: context.tenantId,
+          organizationId: context.organizationId,
+          role: OrganizationRole.MEMBERSHIP_SECRETARY,
+          revokedAt: null,
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!organization || !assignment) {
+      throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+    }
+  }
+}

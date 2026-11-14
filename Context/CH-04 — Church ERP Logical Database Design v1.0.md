@@ -413,6 +413,7 @@ Represents formal membership of a person in an organization.
 | `tenant_id` | Owning tenant |
 | `organization_id` | Organization holding the membership |
 | `person_id` | Person reference |
+| `requested_by_account_id` | Account that initiated a self-service membership request, when applicable |
 | `status` | Membership lifecycle status |
 | `joined_at` | Optional effective membership date |
 | `ended_at` | Optional end date |
@@ -425,6 +426,8 @@ Requirements:
 - A person may have historical memberships in multiple organizations.
 - Under the accepted policy, a person may have at most one active primary congregational membership at a time.
 - Membership status transitions must follow the approved workflow.
+- Self-service requests begin in `PENDING_VERIFICATION`; successful verification moves them to `PENDING_APPROVAL`; approval changes the status to `ACTIVE`, and rejection changes it to `REJECTED`.
+- The request initiator is retained for self-service requests so the applicant can read only their own request and cannot decide it.
 - Historical membership records must not be silently overwritten.
 - Account deactivation must not automatically terminate membership.
 - Membership approval must not automatically create an administrator assignment.

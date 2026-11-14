@@ -245,6 +245,7 @@ The initial membership states are:
 | State | Meaning |
 |---|---|
 | `PENDING_VERIFICATION` | The request has been submitted and awaits verification |
+| `PENDING_APPROVAL` | Verification is complete and an authorized membership decision is pending |
 | `ACTIVE` | Formal membership is approved and active |
 | `TRANSFER_PENDING` | A transfer workflow is in progress |
 | `TRANSFERRED` | The membership relationship at the originating organization has ended through transfer |
@@ -260,40 +261,61 @@ The application must not treat an account as an active member simply because the
 
 A membership request may be initiated by:
 
-- The prospective member.
-- An authorized church representative.
-- Another specifically authorized process.
+- The prospective member through the approved self-service flow.
 
-The initiator must be recorded.
+Other initiation paths are not part of the current implementation and require
+separate authorization and contract decisions. The initiating account is
+recorded for self-service requests.
 
 ### Preconditions
 
 - The target organization is active.
-- The actor is authorized to initiate the request.
+- The actor is authenticated and the account email is verified.
 - The minimum required information is supplied.
-- The request does not bypass required identity or duplicate-review controls.
+- The account is not linked to a person in another tenant.
 
 ### Workflow
 
-1. The system receives the request.
-2. It validates the target organization and actor.
-3. It creates or references a person record using the approved identity-resolution process.
-4. It creates a membership record in `PENDING_VERIFICATION`.
-5. It records the request's origin and relevant consent or authority information.
-6. It flags possible duplicates for review.
-7. It notifies authorized membership personnel.
-8. An authorized reviewer verifies the request.
-9. The required approver accepts or rejects the request.
-10. The system performs the permitted state transition.
-11. The system records the decision and notifies the appropriate parties.
+1. The system validates the authenticated, verified account and active target organization.
+2. It reuses the account's same-tenant person link or creates a person record using the submitted name.
+3. It creates a membership request in `PENDING_VERIFICATION` and records an audit event.
+4. An assigned Membership Secretary verifies the request, moving it to `PENDING_APPROVAL`.
+5. An assigned Membership Secretary approves or rejects the request from `PENDING_APPROVAL`.
+6. The system performs the permitted transition and records an audit event in the same transaction.
+
+For the initial self-service contract, an authenticated, email-verified account
+may select an active organization and submit given name plus optional middle
+and family names. The verified account email is used as the contact identity;
+additional contact or identity fields are not collected. The organization
+finder returns only active organization ID, name, and type.
+
+If the account is already linked to a person in the same tenant, the request
+uses that person record without changing its name. If the account is linked to
+a person in another tenant, self-service submission is denied. Cross-tenant
+identity sharing and transfer remain separate workflows. A request does not
+grant organization assignment or broader record access.
+
+The authenticated organization finder returns only active organization ID,
+name, and type. Requesters can read their own request list and detail;
+Membership Secretaries can read and act on the queue within the assigned
+organization. Notification delivery is not implemented. Audit records do not
+claim that a reviewer or requester was notified.
 
 ## 6.3 Approval rules
 
-- A requester cannot approve their own request unless an explicitly approved policy permits that case.
+- A requester cannot approve their own request.
+- A request cannot move to `ACTIVE` until it has reached `PENDING_APPROVAL`.
 - A member cannot assign themselves formal membership.
 - Membership approval does not grant administrative privileges.
 - The reviewer must have the required permission within the target organization's scope.
 - Any required approval separation must be enforced by the backend.
+- Initially, only an assigned `MEMBERSHIP_SECRETARY` may review, verify, approve,
+  or reject requests. Organization Administrators and Pastors remain denied
+  until an explicit organization-scoped permission is implemented.
+- A requester cannot verify, approve, or reject their own request.
+- A person may have at most one active membership per tenant. Approval fails
+  when any other active membership exists in that tenant, including at another
+  organization.
 - Rejected requests must retain only the information required by the applicable retention policy.
 
 ## 6.4 Duplicate candidates
@@ -317,8 +339,9 @@ The following table defines the initial permitted transitions.
 
 | Current state | Proposed next state | Conditions |
 |---|---|---|
-| `PENDING_VERIFICATION` | `ACTIVE` | Required verification and approval completed |
-| `PENDING_VERIFICATION` | `REJECTED` | Authorized rejection |
+| `PENDING_VERIFICATION` | `PENDING_APPROVAL` | An assigned Membership Secretary verifies the request |
+| `PENDING_APPROVAL` | `ACTIVE` | An assigned Membership Secretary approves the request |
+| `PENDING_APPROVAL` | `REJECTED` | An assigned Membership Secretary rejects the request |
 | `ACTIVE` | `TRANSFER_PENDING` | Valid transfer initiated |
 | `TRANSFER_PENDING` | `ACTIVE` | Transfer cancelled or rejected under the applicable policy |
 | `TRANSFER_PENDING` | `TRANSFERRED` | Transfer completed successfully |

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Brand } from "@/components/brand";
+import { ACTIVE_ORGANIZATION_KEY, API_BASE_URL } from "./workspace-context";
 import { workspaceSections, type WorkspaceSection } from "./workspace-sections";
 
 type NavigationSubgroup = {
@@ -168,6 +169,8 @@ function NavigationIcon({ name }: { name: string }) {
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [organizationName, setOrganizationName] = useState<string | null>(null);
   const isCompact = useSyncExternalStore(
     subscribeToSidebarPreference,
     getSidebarPreference,
@@ -190,6 +193,101 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const sidebarRef = useRef<HTMLElement>(null);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadWorkspaceState() {
+      try {
+        const sessionResponse = await fetch(`${API_BASE_URL}/api/v1/auth/session`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (sessionResponse.status === 401) {
+          setAccountEmail(null);
+          setOrganizationName(null);
+          return;
+        }
+
+        if (!sessionResponse.ok) {
+          throw new Error("Unable to read the signed-in account.");
+        }
+
+        const sessionPayload: unknown = await sessionResponse.json();
+        const sessionAccount =
+          typeof sessionPayload === "object" && sessionPayload !== null
+            ? (sessionPayload as Record<string, unknown>).account
+            : null;
+
+        if (
+          typeof sessionAccount === "object" &&
+          sessionAccount !== null &&
+          typeof (sessionAccount as Record<string, unknown>).email === "string"
+        ) {
+          setAccountEmail((sessionAccount as Record<string, unknown>).email as string);
+        } else {
+          setAccountEmail(null);
+        }
+
+        const activeOrganizationId = window.sessionStorage.getItem(ACTIVE_ORGANIZATION_KEY);
+        if (!activeOrganizationId) {
+          setOrganizationName(null);
+          return;
+        }
+
+        const organizationsResponse = await fetch(
+          `${API_BASE_URL}/api/v1/tenants/available-organizations`,
+          {
+            credentials: "include",
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+
+        if (organizationsResponse.status === 401) {
+          setOrganizationName(null);
+          return;
+        }
+
+        if (!organizationsResponse.ok) {
+          throw new Error("Unable to read your organization access.");
+        }
+
+        const organizationsPayload: unknown = await organizationsResponse.json();
+        if (!Array.isArray(organizationsPayload)) {
+          setOrganizationName(null);
+          return;
+        }
+
+        const currentOrganization = organizationsPayload.find(
+          (organization) =>
+            typeof organization === "object" &&
+            organization !== null &&
+            (organization as Record<string, unknown>).id === activeOrganizationId,
+        );
+
+        if (
+          currentOrganization &&
+          typeof currentOrganization === "object" &&
+          currentOrganization !== null &&
+          typeof (currentOrganization as Record<string, unknown>).name === "string"
+        ) {
+          setOrganizationName((currentOrganization as Record<string, unknown>).name as string);
+        } else {
+          setOrganizationName(null);
+        }
+      } catch {
+        setAccountEmail(null);
+        setOrganizationName(null);
+      }
+    }
+
+    void loadWorkspaceState();
+    return () => controller.abort();
+  }, []);
+
   const currentSection =
     workspaceSections.find(
       ({ slug }) =>
@@ -200,7 +298,22 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const isMemberReadSection = currentSection.slug === "members";
   const isAccountReadSection =
     currentSection.slug === "profile" || currentSection.slug === "security";
-  const isVerifiedDataSection = isMemberReadSection || isAccountReadSection;
+  const resolvedOrganizationLabel =
+    organizationName || (accountEmail ? "Choose organization" : "Sample Church");
+  const resolvedAccountLabel = accountEmail || "Sample account";
+  const resolvedOrgAvatar = organizationName
+    ? organizationName
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part.charAt(0).toUpperCase())
+        .join("")
+    : isAccountReadSection
+      ? "A"
+      : isMemberReadSection
+        ? "O"
+        : "SC";
   const closeMobileMenu = () => {
     setIsMenuOpen(false);
     if (window.matchMedia("(max-width: 800px)").matches) {
@@ -312,14 +425,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               ? "Manage account and security"
               : isMemberReadSection
                 ? "Choose an organization"
-                : "Switch organization: Sample Church"
+                : `Switch organization: ${resolvedOrganizationLabel}`
           }
           className="workspace-org-switcher"
           href={isAccountReadSection ? "/login" : "/organizations"}
           title={isCompact ? "Choose organization" : undefined}
         >
           <span aria-hidden="true" className="workspace-org-avatar">
-            {isAccountReadSection ? "A" : isMemberReadSection ? "O" : "SC"}
+            {resolvedOrgAvatar}
           </span>
           <span className="workspace-org-copy">
             <span className="workspace-org-label">
@@ -327,14 +440,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 ? "ACCOUNT"
                 : isMemberReadSection
                   ? "ORGANIZATION ACCESS"
-                  : "DEMO ORGANIZATION"}
+                  : "ACTIVE ORGANIZATION"}
             </span>
             <span className="workspace-org-name">
               {isAccountReadSection
-                ? "Manage account"
+                ? accountEmail || "Manage account"
                 : isMemberReadSection
-                  ? "Choose organization"
-                  : "Sample Church"}
+                  ? organizationName || "Choose organization"
+                  : resolvedOrganizationLabel}
             </span>
           </span>
           <span aria-hidden="true" className="workspace-org-chevron">
@@ -446,12 +559,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="workspace-sidebar-footer">
           <div aria-hidden="true" className="workspace-avatar">
-            SA
+            {accountEmail ? accountEmail.charAt(0).toUpperCase() : "SA"}
           </div>
           <div className="workspace-user-copy">
-            <span>{isVerifiedDataSection ? "Account access" : "Sample account"}</span>
+            <span>{accountEmail ? "Account access" : "Sample account"}</span>
             <span>
-              {isVerifiedDataSection ? "Sign-in required" : "Preview only"}
+              {accountEmail ? resolvedAccountLabel : "Preview only"}
             </span>
           </div>
           <Link
@@ -483,10 +596,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <div className="workspace-breadcrumb">
             <span>
               {isMemberReadSection
-                ? "Organization"
+                ? organizationName || "Organization"
                 : isAccountReadSection
-                  ? "Account"
-                  : "Sample Church"}
+                  ? accountEmail || "Account"
+                  : resolvedOrganizationLabel}
             </span>
             <span aria-hidden="true">/</span>
             <strong>{currentSection.label}</strong>

@@ -126,6 +126,14 @@ A decision is considered confirmed only where the project history supports it. R
 | DEC-067 | Keep church finance, payroll, advanced analytics, and dedicated deployments outside the initial MVP unless formally reconsidered. | Confirmed baseline |
 | DEC-068 | Persist revocable web sessions in PostgreSQL and store only a digest of each opaque session token. | Confirmed |
 | DEC-069 | Permit public account registration, but grant no organization, membership, or permissions until separate authorized workflows do so. | Confirmed |
+| DEC-070 | A verified signed-in account may submit a membership request to an active organization without an existing organization assignment; submission does not activate membership. | Confirmed |
+| DEC-071 | Self-service membership requests collect only given name, optional middle/family names, and the verified account email; no additional identity/contact fields are collected. | Confirmed |
+| DEC-072 | Self-service membership requests cannot cross tenants when the account is already linked to a person in another tenant; cross-tenant identity and transfer handling remain separate workflows. | Confirmed |
+| DEC-073 | Membership Secretaries may verify and decide requests in their assigned organization. Organization Administrators and Pastors require an explicit scoped permission; deny them request-review actions until that permission is represented and enforced. Requesters cannot approve their own requests. | Confirmed |
+| DEC-074 | Membership verification and approval are distinct states: verification moves a request to `PENDING_APPROVAL`; approval activates it and rejection moves it to `REJECTED`. | Confirmed |
+| DEC-075 | Verified signed-in applicants may use an organization finder that exposes only active organization ID, name, and type, with no tenant or member data. | Confirmed |
+| DEC-076 | A requester cannot verify, approve, or reject their own membership request. | Confirmed |
+| DEC-077 | A person may have at most one active membership per tenant; approving a request is denied while any other active membership exists in that tenant. | Confirmed |
 
 ## 11. Outstanding Decision Register
 
@@ -133,7 +141,7 @@ The following items require explicit closure before the relevant implementation 
 
 1. Final tenant-boundary and cross-tenant data-sharing rules.
 2. Final role-permission matrix and delegation rules.
-3. Membership invariants, exceptions, and rejoining behavior.
+3. Membership invariants, exceptions, and rejoining behavior beyond the one-active-membership-per-tenant rule.
 4. Transfer initiation, approval, deadlines, and escalation.
 5. Platform support-access policy.
 6. Session durations and the audited recovery procedure for accounts that lose

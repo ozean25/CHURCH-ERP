@@ -2,6 +2,7 @@ import { API_BASE_URL, ACTIVE_ORGANIZATION_KEY } from "./workspace-context";
 
 export const MEMBER_STATUSES = [
   "PENDING_VERIFICATION",
+  "PENDING_APPROVAL",
   "ACTIVE",
   "TRANSFER_PENDING",
   "TRANSFERRED",

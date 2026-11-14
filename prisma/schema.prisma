@@ -45,6 +45,7 @@ enum OrganizationRole {
 
 enum MembershipStatus {
   PENDING_VERIFICATION
+  PENDING_APPROVAL
   ACTIVE
   TRANSFER_PENDING
   TRANSFERRED
@@ -91,6 +92,7 @@ model UserAccount {
   auditEvents                AuditEvent[]
   organizationAssignments   OrganizationAssignment[]
   accountPersonLink          AccountPersonLink?
+  requestedMemberships      Membership[]                @relation("MembershipRequester")
   createdAt                  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -301,6 +303,7 @@ model Membership {
   tenantId         String           @map("tenant_id") @db.Uuid
   organizationId   String           @map("organization_id") @db.Uuid
   personId         String           @map("person_id") @db.Uuid
+  requestedByAccountId String?      @map("requested_by_account_id") @db.Uuid
   membershipNumber String?          @map("membership_number")
   status           MembershipStatus @default(PENDING_VERIFICATION)
   joinedAt         DateTime?        @map("joined_at") @db.Timestamptz(6)
@@ -308,6 +311,7 @@ model Membership {
   tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   organization     Organization     @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   person           Person           @relation(fields: [personId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  requestedByAccount UserAccount?   @relation("MembershipRequester", fields: [requestedByAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -315,5 +319,6 @@ model Membership {
   @@index([tenantId, organizationId, status], map: "memberships_tenant_org_status_idx")
   @@index([tenantId, organizationId, membershipNumber], map: "memberships_org_number_idx")
   @@index([tenantId, organizationId, personId], map: "memberships_org_person_idx")
+  @@index([requestedByAccountId, status], map: "memberships_requester_status_idx")
   @@map("memberships")
 }

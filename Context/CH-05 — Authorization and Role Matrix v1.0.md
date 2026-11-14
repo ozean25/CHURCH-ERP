@@ -120,6 +120,12 @@ These permissions must not allow an administrator to grant privileges beyond the
 
 | Permission | Meaning |
 |---|---|
+| `membership.request.create.own` | Submit a self-service request for an active organization |
+| `membership.request.read.own` | Read requests submitted by the authenticated account |
+| `membership.request.read` | Read the request queue and details within an assigned organization |
+| `membership.request.verify` | Verify a request and move it to pending approval |
+| `membership.request.approve` | Approve a verified request where permitted |
+| `membership.request.reject` | Reject a verified request where permitted |
 | `member.read` | Read authorized membership records |
 | `member.create` | Create a membership request or record through the permitted workflow |
 | `member.update` | Update permitted membership information |
@@ -130,6 +136,7 @@ These permissions must not allow an administrator to grant privileges beyond the
 | `membership.export` | Export permitted membership data |
 
 Viewing a record does not automatically authorize exporting it.
+Self-service request submission is available to any authenticated, email-verified account and does not require an organization assignment. Requester-owned reads are limited to that account. The initial reviewer implementation grants request-queue and decision access only to an active Membership Secretary assignment for the selected organization; Organization Administrators and Pastors are denied until scoped permissions are represented and enforced.
 
 ## 4.3 Transfers and duplicate review
 
@@ -249,7 +256,7 @@ Legend:
 | Organization settings | Conditional | Full | Limited | None | None | None | Read-only | None |
 | User assignments | Conditional | Conditional | None by default | None | None | None | Read-only | None |
 | Membership records | Conditional | Limited | Limited | Full | Limited | None | Read-only | Self |
-| Membership verification | None by default | Conditional | Conditional | Full | None | None | None | None |
+| Membership request review | None by default | None | None | Full within assigned organization | None | None | None | None |
 | Membership status changes | None by default | Conditional | Conditional | Conditional | None | None | None | None |
 | Transfer processing | Conditional | Conditional | Conditional | Full within workflow | None | None | Read-only if authorized | Initiate where permitted |
 | Duplicate review | Conditional | Conditional | None by default | Full within workflow | None | None | Read-only if authorized | None |
@@ -555,6 +562,19 @@ support access, permission-cache invalidation, and role-based MFA enforcement
 remain unimplemented. Member creation, updates, status changes, requests,
 transfers, audit history, and other protected business-data operations remain
 unavailable.
+
+Membership-request implementation baseline:
+
+- The `MEMBERSHIP_SECRETARY` assignment is the only role currently enabled to
+  read the review queue, verify, approve, or reject a request.
+- `ORGANIZATION_ADMINISTRATOR` and `PASTOR_CHURCH_LEADER` request-review access
+  remains denied until an explicit organization-scoped permission is modeled
+  and enforced. Their existing member-read access does not imply review access.
+- A requester may read only their own request. Requesters cannot approve or
+  reject their own request.
+- Organization context and current assignment are revalidated server-side for
+  reviewer operations; the requester path does not use a client-supplied tenant
+  identifier as authority.
 
 # 18. Acceptance Criteria
 

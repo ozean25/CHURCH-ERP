@@ -17,17 +17,27 @@ export const AUTH_AUDIT_EVENT = {
   REGISTRATION_COMPLETED: 'authentication.registration.completed',
 } as const;
 
+export const MEMBERSHIP_AUDIT_EVENT = {
+  REQUEST_SUBMITTED: 'membership.request.submitted',
+  REQUEST_VERIFIED: 'membership.request.verified',
+  REQUEST_APPROVED: 'membership.request.approved',
+  REQUEST_REJECTED: 'membership.request.rejected',
+} as const;
+
 export type AuthAuditEvent =
   (typeof AUTH_AUDIT_EVENT)[keyof typeof AUTH_AUDIT_EVENT];
+export type MembershipAuditEvent =
+  (typeof MEMBERSHIP_AUDIT_EVENT)[keyof typeof MEMBERSHIP_AUDIT_EVENT];
 
 export type AuditEventInput = {
-  eventType: AuthAuditEvent;
+  eventType: AuthAuditEvent | MembershipAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;
   targetType?: string | null;
   targetId?: string | null;
   correlationId?: string | null;
+  metadata?: Prisma.InputJsonValue;
 };
 
 @Injectable()
@@ -48,6 +58,7 @@ export class AuditService {
         targetType: event.targetType ?? null,
         targetId: event.targetId ?? null,
         correlationId: event.correlationId ?? null,
+        ...(event.metadata ? { metadata: event.metadata } : {}),
       },
       select: { id: true },
     });

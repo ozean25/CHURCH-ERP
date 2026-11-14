@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AccountProfileScreen,
   AccountSecurityScreen,
 } from "./account-session-screens";
+import { getDashboardSummary, type DashboardSummary } from "./dashboard-api";
+import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembersScreen } from "./members-screen";
 
 const eventCards = [
@@ -83,6 +85,43 @@ function StatusBadge({ children }: { children: string }) {
 }
 
 function DashboardScreen() {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDashboardSummary() {
+      const activeOrganizationId = window.sessionStorage.getItem(
+        "church-erp.activeOrganizationId",
+      );
+
+      if (!activeOrganizationId) {
+        setSummary(null);
+        return;
+      }
+
+      try {
+        const nextSummary = await getDashboardSummary(
+          activeOrganizationId,
+          controller.signal,
+        );
+        setSummary(nextSummary);
+      } catch {
+        setSummary(null);
+      }
+    }
+
+    void loadDashboardSummary();
+    return () => controller.abort();
+  }, []);
+
+  const formatCount = (value: number | null) =>
+    value === null ? "—" : new Intl.NumberFormat("en-US").format(value);
+
+  const attentionItems = summary?.attentionItems?.length
+    ? summary.attentionItems
+    : [{ label: "Live summary", count: 0, description: "Select an organization", tone: "blue" as const }];
+
   return (
     <>
       <PageHeading
@@ -91,64 +130,62 @@ function DashboardScreen() {
         description="Here is a snapshot of what is happening in your workspace."
       />
       <div className="workspace-section-caption">
-        <span>Illustrative overview</span>
-        <span>Sample values · not live records</span>
+        <span>{summary ? "Organization live summary" : "Live values require an active organization"}</span>
+        <span>{summary ? "Current organization scope" : "Choose an organization to load data"}</span>
       </div>
-      <section aria-label="Illustrative church summary" className="workspace-metrics-grid">
-        <MetricCard label="Total members" value="1,284" note="Illustrative count" />
-        <MetricCard label="Pending requests" value="12" note="Illustrative queue" tone="amber" />
-        <MetricCard label="This week's attendance" value="846" note="Illustrative total" tone="green" />
-        <MetricCard label="Upcoming events" value="6" note="Illustrative schedule" tone="violet" />
+      <section aria-label="Organization summary" className="workspace-metrics-grid">
+        <MetricCard
+          label="Total members"
+          value={formatCount(summary?.totalMembers ?? null)}
+          note={summary ? "Active member records" : "Waiting for live data"}
+        />
+        <MetricCard
+          label="Pending requests"
+          value={formatCount(summary?.pendingRequests ?? null)}
+          note={summary ? "Awaiting review" : "Waiting for live data"}
+          tone="amber"
+        />
+        <MetricCard
+          label="Authorized access"
+          value={formatCount(summary?.activeAssignments ?? null)}
+          note={summary ? "Active assignments" : "Waiting for live data"}
+          tone="green"
+        />
+        <MetricCard
+          label="Live scope"
+          value={summary ? "Current org" : "No org"}
+          note={summary ? "Server-scoped summary" : "No active organization selected"}
+          tone="violet"
+        />
       </section>
 
       <div className="workspace-dashboard-grid">
-        <section aria-labelledby="attendance-trend-title" className="workspace-panel workspace-chart-panel">
-          <div className="workspace-panel-heading">
-            <div>
-              <h2 id="attendance-trend-title">Attendance overview</h2>
-              <p>Illustrative weekly totals</p>
-            </div>
-            <button className="workspace-select-button" type="button" disabled>
-              Last 8 weeks <span aria-hidden="true">⌄</span>
-            </button>
-          </div>
-          <div aria-label="Illustrative attendance chart" className="workspace-chart">
-            <div className="workspace-chart-y-labels">
-              <span>1,000</span><span>750</span><span>500</span><span>250</span><span>0</span>
-            </div>
-            <div className="workspace-chart-plot">
-              <div className="workspace-chart-gridlines"><i /><i /><i /><i /><i /></div>
-              <div className="workspace-chart-bars">
-                {[54, 68, 61, 76, 64, 86, 73, 92].map((height, index) => (
-                  <div className="workspace-chart-column" key={index}>
-                    <span style={{ height: `${height}%` }} />
-                    <small>{["Sep 20", "Sep 27", "Oct 04", "Oct 11", "Oct 18", "Oct 25", "Nov 01", "Nov 08"][index]}</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
         <section aria-labelledby="attention-title" className="workspace-panel workspace-attention-panel">
           <div className="workspace-panel-heading">
             <div>
               <h2 id="attention-title">Needs attention</h2>
-              <p>Illustrative follow-ups</p>
+              <p>{summary ? "Current review queue" : "Waiting for live data"}</p>
             </div>
-            <span className="workspace-panel-count">3</span>
+            <span className="workspace-panel-count">{summary ? summary.attentionItems.length : 0}</span>
           </div>
           <ul className="workspace-attention-list">
-            <li><span className="workspace-attention-icon amber">!</span><span><strong>Membership requests</strong><small>4 awaiting review</small></span><span aria-hidden="true">→</span></li>
-            <li><span className="workspace-attention-icon blue">↗</span><span><strong>Transfer requests</strong><small>2 require a decision</small></span><span aria-hidden="true">→</span></li>
-            <li><span className="workspace-attention-icon violet">◇</span><span><strong>Draft announcement</strong><small>1 draft not yet published</small></span><span aria-hidden="true">→</span></li>
+            {attentionItems.map((item) => (
+              <li key={item.label}>
+                <span className={`workspace-attention-icon ${item.tone}`}>{item.tone === "amber" ? "!" : "↗"}</span>
+                <span>
+                  <strong>{item.label}</strong>
+                  <small>{item.count} {item.description.toLowerCase()}</small>
+                </span>
+                <span aria-hidden="true">→</span>
+              </li>
+            ))}
           </ul>
-          <p className="workspace-preview-footnote">These examples do not represent real tasks.</p>
+          <p className="workspace-preview-footnote">Only approved organization-level summary data is connected to this screen.</p>
         </section>
 
         <section aria-labelledby="upcoming-title" className="workspace-panel workspace-upcoming-panel">
           <div className="workspace-panel-heading">
-            <div><h2 id="upcoming-title">Coming up</h2><p>Illustrative calendar</p></div>
+            <div><h2 id="upcoming-title">Coming up</h2><p>Preview only</p></div>
             <Link href="/app/events">View calendar <span aria-hidden="true">→</span></Link>
           </div>
           <div className="workspace-upcoming-event">
@@ -184,25 +221,7 @@ function DashboardScreen() {
 }
 
 function RequestsScreen() {
-  const requests = [
-    ["REQ-2084", "Sample applicant 01", "Central", "08 Nov 2026", "Pending review"],
-    ["REQ-2083", "Sample applicant 02", "North congregation", "07 Nov 2026", "Pending review"],
-    ["REQ-2082", "Sample applicant 03", "Central", "06 Nov 2026", "Information needed"],
-    ["REQ-2081", "Sample applicant 04", "East congregation", "04 Nov 2026", "Pending review"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="PEOPLE · WORKFLOW" title="Membership requests" description="A clear queue for membership requests and their next steps." action="Start request" actionHref="/app/requests/new" />
-      <div className="workspace-section-caption"><span>Illustrative workflow</span><span>Actions require approved roles and backend workflow validation</span></div>
-      <div className="workspace-workflow-summary"><MetricCard label="Awaiting review" value="4" note="Illustrative queue" tone="amber" /><MetricCard label="Information needed" value="2" note="Illustrative status" /><MetricCard label="Reviewed this month" value="18" note="Illustrative total" tone="green" /></div>
-      <section aria-label="Membership request examples" className="workspace-panel workspace-list-panel">
-        <div className="workspace-list-toolbar"><div><h2>Recent requests</h2><p>Sample records for interface preview</p></div><button className="workspace-select-button" disabled type="button">All statuses <span aria-hidden="true">⌄</span></button></div>
-        <div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Request</th><th>Applicant</th><th>Congregation</th><th>Submitted</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>
-          {requests.map(([id, name, group, date, status]) => <tr key={id}><td className="workspace-muted-cell"><Link className="workspace-record-link" href={`/app/requests/${id}`}>{id}</Link></td><td><Link className="workspace-record-link" href={`/app/requests/${id}`}><strong>{name}</strong></Link></td><td>{group}</td><td className="workspace-muted-cell">{date}</td><td><StatusBadge>{status}</StatusBadge></td><td><button aria-label={`Actions for ${id}`} className="workspace-row-more" disabled type="button">···</button></td></tr>)}
-        </tbody></table></div>
-      </section>
-    </>
-  );
+  return <MembershipRequestsScreen />;
 }
 
 function TransfersScreen() {

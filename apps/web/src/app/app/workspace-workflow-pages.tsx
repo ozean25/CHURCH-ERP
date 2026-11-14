@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { MemberRecordScreen } from "./member-record-screen";
+import {
+  MembershipRequestFormScreen,
+  MembershipRequestRecordScreen,
+} from "./membership-request-screens";
 
 type Field = {
   label: string;
@@ -38,21 +42,6 @@ const forms: Record<string, FormDefinition> = {
       { label: "Congregation", name: "congregation", type: "select", options: ["Choose a congregation", "Central congregation", "North congregation", "East congregation"], required: true },
       { label: "Membership number", name: "membershipNumber", help: "Optional church-specific identifier." },
       { label: "Membership status", name: "membershipStatus", type: "select", options: ["Pending review", "Active"] },
-    ],
-  },
-  requests: {
-    eyebrow: "PEOPLE · WORKFLOW",
-    title: "Start a membership request",
-    intro: "A preview of the information captured for an initial request.",
-    warning: "The approved request, identity-matching, and verification rules must be connected before use.",
-    groups: ["Applicant details", "Request information"],
-    fields: [
-      { label: "Given name", name: "givenName", required: true },
-      { label: "Family name", name: "familyName", required: true },
-      { label: "Preferred contact method", name: "contactMethod", type: "select", options: ["Choose a method", "Email", "Phone"], required: true },
-      { label: "Email or phone", name: "contact", required: true },
-      { label: "Congregation", name: "congregation", type: "select", options: ["Choose a congregation", "Central congregation", "North congregation", "East congregation"] },
-      { label: "Additional context", name: "context", type: "textarea", wide: true, help: "Avoid including sensitive information that is not needed to review this request." },
     ],
   },
   transfers: {
@@ -216,13 +205,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
     entries: [["Membership ID", "MEM-1048"], ["Congregation", "Central congregation"], ["Membership status", "Active"], ["Joined", "12 October 2026"], ["Contact", "Not connected in preview"]],
     history: [["12 Oct 2026", "Membership recorded", "Sample event - no audit record exists"], ["08 Oct 2026", "Request reviewed", "Illustrative history only"]],
   },
-  requests: {
-    title: "Sample applicant 01",
-    subtitle: "Membership request REQ-2084 · synthetic example",
-    status: "Pending review",
-    entries: [["Request reference", "REQ-2084"], ["Requested congregation", "Central congregation"], ["Submitted", "08 November 2026"], ["Current stage", "Pending review"], ["Identity verification", "Not connected"]],
-    history: [["08 Nov 2026", "Request received", "Illustrative workflow event"], ["Next step", "Authorized review", "Real actions require server approval"]],
-  },
   transfers: {
     title: "Sample member 11",
     subtitle: "Transfer TR-0248 · synthetic example",
@@ -290,7 +272,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
 
 const formGroups: Record<string, number[]> = {
   members: [0, 3, 5],
-  requests: [0, 4],
   transfers: [0, 2],
   attendance: [0, 2],
   events: [0, 2, 5],
@@ -353,6 +334,7 @@ function TextField({ field }: { field: Field }) {
 }
 
 export function WorkspaceFormScreen({ section }: { section: string }) {
+  if (section === "requests") return <MembershipRequestFormScreen />;
   const definition = forms[section];
   if (!definition) return null;
 
@@ -381,16 +363,6 @@ export function WorkspaceFormScreen({ section }: { section: string }) {
       </form>
       <p className="workflow-footnote">Entered values stay in this browser view only. Nothing is sent to a service or stored.</p>
     </>
-  );
-}
-
-function RequestReviewPanel() {
-  return (
-    <section className="workspace-panel workflow-specific-panel">
-      <div className="workspace-panel-heading"><div><h2>Review checklist</h2><p>Identity verification is distinct from membership approval.</p></div><PreviewBadge>Preview</PreviewBadge></div>
-      <div className="workflow-checklist"><div><span>1</span><strong>Confirm the request is within your assigned scope</strong><small>Server authorization is not connected.</small></div><div><span>2</span><strong>Review only the information needed for this decision</strong><small>Field-level access has not been evaluated.</small></div><div><span>3</span><strong>Check identity verification and possible matches</strong><small><Link href="/app/duplicates/DUP-0042">Open duplicate review preview →</Link></small></div></div>
-      <div className="workflow-disabled-actions"><button disabled type="button">Request information</button><button disabled type="button">Reject request</button><button className="workspace-primary-button" disabled type="button">Approve request</button></div>
-    </section>
   );
 }
 
@@ -440,7 +412,6 @@ function ExportDetailPanel() {
 }
 
 function WorkflowSpecificPanel({ section }: { section: string }) {
-  if (section === "requests") return <RequestReviewPanel />;
   if (section === "transfers") return <TransferReviewPanel />;
   if (section === "duplicates") return <DuplicateReviewPanel />;
   if (section === "communications") return <AnnouncementPreviewPanel />;
@@ -457,6 +428,9 @@ export function WorkspaceRecordScreen({
 }) {
   if (section === "members") {
     return <MemberRecordScreen memberId={recordId} />;
+  }
+  if (section === "requests") {
+    return <MembershipRequestRecordScreen requestId={recordId} />;
   }
 
   const detail = details[section];

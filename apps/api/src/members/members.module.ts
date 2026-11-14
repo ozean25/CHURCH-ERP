@@ -13,5 +13,6 @@ import { MembersService } from './members.service';
     MemberAuthorizationService,
     MembersService,
   ],
+  exports: [MemberAccessGuard],
 })
 export class MembersModule {}

@@ -32,6 +32,8 @@ import { VerificationEmailService } from './verification-email.service';
     VerificationEmailService,
   ],
   exports: [
+    AuditService,
+    CsrfGuard,
     PasswordService,
     RegistrationService,
     SessionAuthGuard,
