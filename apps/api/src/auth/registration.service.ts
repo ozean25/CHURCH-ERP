@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { UserAccountStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -27,10 +24,14 @@ export class RegistrationService {
     private readonly email: VerificationEmailService,
   ) {}
 
-  async requestVerification(email: string, networkAddress: string): Promise<void> {
+  async register(
+    email: string,
+    password: string,
+    networkAddress: string,
+  ): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     await this.rateLimit.assertAllowed(
-      'registration-request',
+      'registration',
       [
         { value: `email:${normalizedEmail}`, limit: 3 },
         { value: `network:${networkAddress}`, limit: 10 },
@@ -53,14 +54,55 @@ export class RegistrationService {
 
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
-    const challenge = await this.prisma.emailVerificationChallenge.create({
-      data: {
-        email: normalizedEmail,
-        tokenHash: hashToken(token),
-        expiresAt: new Date(now.getTime() + CHALLENGE_LIFETIME_MILLISECONDS),
-      },
-      select: { id: true },
+    const passwordHash = await this.passwords.hash(password);
+    const challenge = await this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw<Array<{ locked: boolean }>>`
+        SELECT pg_advisory_xact_lock(hashtextextended(${normalizedEmail}, 0))
+          IS NULL AS locked
+      `;
+
+      const account = await transaction.userAccount.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true, status: true, emailVerifiedAt: true },
+      });
+
+      if (
+        account &&
+        (account.emailVerifiedAt ||
+          (account.status !== UserAccountStatus.PENDING_VERIFICATION &&
+            account.status !== UserAccountStatus.ACTIVE))
+      ) {
+        return null;
+      }
+
+      if (!account) {
+        await transaction.userAccount.create({
+          data: {
+            email: normalizedEmail,
+            passwordHash,
+            status: UserAccountStatus.PENDING_VERIFICATION,
+          },
+          select: { id: true },
+        });
+      }
+
+      await transaction.emailVerificationChallenge.deleteMany({
+        where: { email: normalizedEmail, consumedAt: null },
+      });
+
+      return transaction.emailVerificationChallenge.create({
+        data: {
+          email: normalizedEmail,
+          tokenHash: hashToken(token),
+          expiresAt: new Date(now.getTime() + CHALLENGE_LIFETIME_MILLISECONDS),
+        },
+        select: { id: true },
+      });
     });
+
+    if (!challenge) {
+      return;
+    }
 
     try {
       await this.email.sendVerification(normalizedEmail, token);
@@ -79,7 +121,6 @@ export class RegistrationService {
 
   async completeRegistration(
     token: string,
-    password: string,
     networkAddress: string,
   ): Promise<void> {
     await this.rateLimit.assertAllowed(
@@ -110,7 +151,6 @@ export class RegistrationService {
       return;
     }
 
-    const passwordHash = await this.passwords.hash(password);
     await this.prisma.$transaction(async (transaction) => {
       const claim = await transaction.emailVerificationChallenge.updateMany({
         where: {
@@ -138,49 +178,30 @@ export class RegistrationService {
         },
       });
 
-      if (!account) {
-        const createdAccount = await transaction.userAccount.create({
-          data: {
-            email: challenge.email,
-            passwordHash,
-            status: UserAccountStatus.ACTIVE,
-            emailVerifiedAt: now,
-          },
-          select: { id: true },
-        });
-        await this.audit.record(
-          {
-            eventType: AUTH_AUDIT_EVENT.REGISTRATION_COMPLETED,
-            targetType: 'user_account',
-            targetId: createdAccount.id,
-          },
-          transaction,
-        );
+      if (
+        !account ||
+        account.emailVerifiedAt ||
+        (account.status !== UserAccountStatus.PENDING_VERIFICATION &&
+          account.status !== UserAccountStatus.ACTIVE)
+      ) {
         return;
       }
 
-      if (
-        account.status === UserAccountStatus.PENDING_VERIFICATION &&
-        !account.emailVerifiedAt
-      ) {
-        await transaction.userAccount.update({
-          where: { id: account.id },
-          data: {
-            passwordHash,
-            status: UserAccountStatus.ACTIVE,
-            emailVerifiedAt: now,
-          },
-        });
-        await this.audit.record(
-          {
-            eventType: AUTH_AUDIT_EVENT.REGISTRATION_COMPLETED,
-            targetType: 'user_account',
-            targetId: account.id,
-          },
-          transaction,
-        );
-        return;
-      }
+      await transaction.userAccount.update({
+        where: { id: account.id },
+        data: {
+          status: UserAccountStatus.ACTIVE,
+          emailVerifiedAt: now,
+        },
+      });
+      await this.audit.record(
+        {
+          eventType: AUTH_AUDIT_EVENT.REGISTRATION_COMPLETED,
+          targetType: 'user_account',
+          targetId: account.id,
+        },
+        transaction,
+      );
     });
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 
 const API_BASE_URL =
@@ -7,12 +8,27 @@ const API_BASE_URL =
 
 export function RegistrationRequestForm() {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [verificationRequested, setVerificationRequested] = useState(false);
   const [message, setMessage] = useState("");
   const [hasError, setHasError] = useState(false);
 
   async function submitRegistrationRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const passwordLength = Array.from(password).length;
+    if (passwordLength < 15 || passwordLength > 256) {
+      setHasError(true);
+      setMessage("Use a password between 15 and 256 characters.");
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      setHasError(true);
+      setMessage("The passwords do not match.");
+      return;
+    }
+
     setIsSubmitting(true);
     setMessage("");
     setHasError(false);
@@ -23,14 +39,17 @@ export function RegistrationRequestForm() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ email, password }),
         },
       );
 
       if (response.status === 202) {
+        setVerificationRequested(true);
         setMessage(
-          "If this address can be used to create an account, a verification email will be sent.",
+          "If this address can be registered, we sent a verification link. Check your inbox and spam folder, then verify your email before signing in.",
         );
+        setPassword("");
+        setPasswordConfirmation("");
       } else if (response.status === 429) {
         setHasError(true);
         setMessage("Too many requests. Please wait before trying again.");
@@ -52,39 +71,99 @@ export function RegistrationRequestForm() {
 
   return (
     <>
-      <form
-        aria-describedby="registration-status"
-        className="login-form"
-        onSubmit={submitRegistrationRequest}
-      >
-        <label htmlFor="registration-email">Email address</label>
-        <input
-          autoComplete="email"
-          id="registration-email"
-          maxLength={254}
-          name="email"
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="you@example.org"
-          required
-          type="email"
-          value={email}
-        />
-        <button
-          className="button button-primary login-submit"
-          disabled={isSubmitting}
-          type="submit"
+      {verificationRequested ? (
+        <section aria-labelledby="registration-confirmation-title">
+          <h2
+            className="registration-confirmation-title"
+            id="registration-confirmation-title"
+          >
+            Registration request received
+          </h2>
+          <p className="login-status" role="status">
+            {message}
+          </p>
+          <ol className="registration-next-steps">
+            <li>
+              Open the verification email and select its verification link.
+            </li>
+            <li>
+              If you are using Mailtrap, open the sandbox inbox; the message
+              will not arrive in your real email inbox.
+            </li>
+            <li>After verification, return here and sign in.</li>
+          </ol>
+          <Link className="button button-primary login-submit" href="/login">
+            Continue to sign in after verification
+          </Link>
+        </section>
+      ) : (
+        <form
+          aria-describedby="registration-status"
+          className="login-form"
+          onSubmit={submitRegistrationRequest}
         >
-          {isSubmitting ? "Sending…" : "Send verification link"}
-        </button>
-      </form>
+          <label htmlFor="registration-email">Email address</label>
+          <input
+            autoComplete="email"
+            disabled={isSubmitting}
+            id="registration-email"
+            maxLength={254}
+            name="email"
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="you@example.org"
+            required
+            type="email"
+            value={email}
+          />
+          <label htmlFor="registration-password">Password</label>
+          <input
+            autoComplete="new-password"
+            disabled={isSubmitting}
+            id="registration-password"
+            maxLength={256}
+            minLength={15}
+            name="password"
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            type="password"
+            value={password}
+          />
+          <label htmlFor="registration-password-confirmation">
+            Confirm password
+          </label>
+          <input
+            autoComplete="new-password"
+            disabled={isSubmitting}
+            id="registration-password-confirmation"
+            maxLength={256}
+            minLength={15}
+            onChange={(event) => setPasswordConfirmation(event.target.value)}
+            required
+            type="password"
+            value={passwordConfirmation}
+          />
+          <p className="login-help">
+            Use a password between 15 and 256 characters.
+          </p>
+          <button
+            className="button button-primary login-submit"
+            disabled={isSubmitting}
+            type="submit"
+          >
+            {isSubmitting ? "Creating account…" : "Create account"}
+          </button>
+        </form>
+      )}
       {message ? (
-        <p
-          className="login-status"
-          id="registration-status"
-          role={hasError ? "alert" : "status"}
-        >
-          {message}
-        </p>
+        verificationRequested ? null : (
+          <p
+            className="login-status"
+            id="registration-status"
+            role={hasError ? "alert" : "status"}
+          >
+            {message}
+          </p>
+        )
       ) : null}
     </>
   );

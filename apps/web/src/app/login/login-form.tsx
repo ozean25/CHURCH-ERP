@@ -10,7 +10,7 @@ const API_BASE_URL =
 type AuthenticatedAccount = {
   id: string;
   email: string;
-  emailVerified: true;
+  emailVerified: boolean;
   mfaEnabled: boolean;
 };
 
@@ -81,7 +81,9 @@ export function LoginForm() {
 
       if (response.status === 401) {
         setHasError(true);
-        setMessage("The email or password is not correct.");
+        setMessage(
+          "Sign-in was not completed. If you just registered, verify your email first. With Mailtrap, check the sandbox inbox for the verification link; otherwise check your email and password.",
+        );
         return;
       }
       if (response.status === 429) {
@@ -381,6 +383,7 @@ export function LoginForm() {
               autoComplete="current-password"
               disabled={isLoading || isSubmitting}
               id="password"
+              maxLength={256}
               name="password"
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"

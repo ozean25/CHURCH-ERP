@@ -312,8 +312,8 @@ The exact tables and relationships must follow CH-04. These are logical entities
 
 ### Acceptance criteria
 
-- Email verification does not automatically establish church membership or administrative authority.
-- Public registration creates an active account only after email verification and never grants organization access.
+- Public registration creates a pending account and permits sign-in only after email verification.
+- Registration never grants organization access or administrative authority.
 - Passwords and authentication tokens are never stored or logged in plaintext.
 - Password reset tokens are single use, expire, and are invalidated after use.
 - Logout invalidates the server-side session.

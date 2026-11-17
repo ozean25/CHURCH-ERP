@@ -66,6 +66,8 @@ export class MembersService {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_MEMBER_PAGE_SIZE;
     if (
+      page < 1 ||
+      pageSize < 1 ||
       !Number.isSafeInteger((page - 1) * pageSize) ||
       pageSize > MAX_MEMBER_PAGE_SIZE
     ) {

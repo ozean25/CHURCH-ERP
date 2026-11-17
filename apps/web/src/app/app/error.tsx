@@ -18,10 +18,16 @@ export default function WorkspaceError({
   }, [error]);
 
   return (
-    <main className="workspace-content workspace-error-state">
+    <main
+      aria-labelledby="workspace-error-title"
+      className="workspace-content workspace-error-state"
+    >
       <p className="workspace-eyebrow">WORKSPACE ERROR</p>
-      <h1>This page could not be displayed</h1>
-      <p>Try again, or return to the workspace overview. No preview data has been changed.</p>
+      <h1 id="workspace-error-title">This page could not be displayed</h1>
+      <p role="alert">
+        Try again, or return to the workspace overview. No preview data has been
+        changed.
+      </p>
       <div><button className="workspace-primary-button" onClick={() => reset()} type="button">Try again</button><Link href="/app">Back to overview</Link></div>
     </main>
   );

@@ -103,7 +103,11 @@ function Pagination({
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   if (pageCount <= 1) return null;
   return (
-    <div className="workspace-list-toolbar" aria-label="Pagination">
+    <div
+      aria-label="Membership request pagination"
+      className="workspace-list-toolbar"
+      role="group"
+    >
       <span>
         Page {page} of {pageCount}
       </span>

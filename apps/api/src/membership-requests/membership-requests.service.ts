@@ -12,6 +12,7 @@ import {
   Prisma,
   TenantStatus,
 } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import {
   AuditService,
   MEMBERSHIP_AUDIT_EVENT,
@@ -84,6 +85,8 @@ export class MembershipRequestsService {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_REQUEST_PAGE_SIZE;
     if (
+      page < 1 ||
+      pageSize < 1 ||
       pageSize > MAX_REQUEST_PAGE_SIZE ||
       !Number.isSafeInteger((page - 1) * pageSize)
     ) {
@@ -94,8 +97,8 @@ export class MembershipRequestsService {
       SELECT "id", "name", "type"
       FROM public.list_requestable_organizations(
         ${query.q?.trim() ?? ''},
-        ${pageSize + 1},
-        ${(page - 1) * pageSize}
+        CAST(${pageSize + 1} AS INTEGER),
+        CAST(${(page - 1) * pageSize} AS INTEGER)
       )
     `;
     const hasMore = rows.length > pageSize;
@@ -130,8 +133,9 @@ export class MembershipRequestsService {
         await transaction.$queryRaw`
           SELECT set_config('app.membership_request_action', 'true', true)
         `;
-        await transaction.$queryRaw`
+        await transaction.$queryRaw<Array<{ locked: boolean }>>`
           SELECT pg_advisory_xact_lock(hashtextextended(${userAccountId}, 0))
+            IS NULL AS locked
         `;
 
         const [account, organization] = await Promise.all([
@@ -173,16 +177,17 @@ export class MembershipRequestsService {
           if (!request.givenName?.trim()) {
             throw new BadRequestException('A given name is required.');
           }
-          const person = await transaction.person.create({
+          const newPersonId = randomUUID();
+          await transaction.person.createMany({
             data: {
+              id: newPersonId,
               tenantId: target.tenant_id,
               givenName: request.givenName.trim(),
               middleName: request.middleName?.trim() || null,
               familyName: request.familyName?.trim() || null,
             },
-            select: { id: true },
           });
-          personId = person.id;
+          personId = newPersonId;
         }
 
         const existingMembership = await transaction.membership.findFirst({
@@ -263,6 +268,8 @@ export class MembershipRequestsService {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_REQUEST_PAGE_SIZE;
     if (
+      page < 1 ||
+      pageSize < 1 ||
       pageSize > MAX_REQUEST_PAGE_SIZE ||
       !Number.isSafeInteger((page - 1) * pageSize)
     ) {
@@ -289,20 +296,14 @@ export class MembershipRequestsService {
               status: true,
               createdAt: true,
               joinedAt: true,
-              person: {
-                select: {
-                  id: true,
-                  givenName: true,
-                  middleName: true,
-                  familyName: true,
-                },
-              },
+              personId: true,
             },
           }),
           transaction.membership.count({ where }),
         ]);
 
         let organizationNames = new Map<string, string>();
+        let detailedRecords: MembershipRequestRecord[] = [];
         if (records.length > 0) {
           const tenantIds = new Set(records.map(({ tenantId }) => tenantId));
           if (tenantIds.size !== 1) {
@@ -312,20 +313,57 @@ export class MembershipRequestsService {
           await transaction.$queryRaw`
             SELECT set_config('app.tenant_id', ${tenantId}, true)
           `;
-          const organizations = await transaction.organization.findMany({
-            where: {
-              tenantId,
-              id: { in: records.map(({ organizationId }) => organizationId) },
-            },
-            select: { id: true, name: true },
-          });
+          const [organizations, loadedRecords] = await Promise.all([
+            transaction.organization.findMany({
+              where: {
+                tenantId,
+                id: {
+                  in: records.map(({ organizationId }) => organizationId),
+                },
+              },
+              select: { id: true, name: true },
+            }),
+            transaction.membership.findMany({
+              where: {
+                id: { in: records.map(({ id }) => id) },
+                requestedByAccountId: userAccountId,
+              },
+              select: {
+                id: true,
+                tenantId: true,
+                organizationId: true,
+                requestedByAccountId: true,
+                status: true,
+                createdAt: true,
+                joinedAt: true,
+                person: {
+                  select: {
+                    id: true,
+                    givenName: true,
+                    middleName: true,
+                    familyName: true,
+                  },
+                },
+              },
+            }),
+          ]);
           organizationNames = new Map(
             organizations.map(({ id, name }) => [id, name]),
           );
+          const detailedRecordById = new Map(
+            loadedRecords.map((record) => [record.id, record]),
+          );
+          detailedRecords = records.map((record) => {
+            const detailedRecord = detailedRecordById.get(record.id);
+            if (!detailedRecord) {
+              throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+            }
+            return detailedRecord;
+          });
         }
 
         return {
-          items: records.map((record) => ({
+          items: detailedRecords.map((record) => ({
             ...toRequestResponse(record),
             organizationName:
               organizationNames.get(record.organizationId) ??
@@ -438,6 +476,23 @@ export class MembershipRequestsService {
 
   async getMyRequest(userAccountId: string, requestId: string) {
     return this.prisma.withUserAccount(userAccountId, async (transaction) => {
+      const requestContext = await transaction.membership.findFirst({
+        where: {
+          id: requestId,
+          requestedByAccountId: userAccountId,
+        },
+        select: {
+          tenantId: true,
+          organizationId: true,
+        },
+      });
+      if (!requestContext) {
+        throw new NotFoundException('Membership request was not found.');
+      }
+
+      await transaction.$queryRaw`
+        SELECT set_config('app.tenant_id', ${requestContext.tenantId}, true)
+      `;
       const record = await transaction.membership.findFirst({
         where: {
           id: requestId,
@@ -465,13 +520,10 @@ export class MembershipRequestsService {
         throw new NotFoundException('Membership request was not found.');
       }
 
-      await transaction.$queryRaw`
-        SELECT set_config('app.tenant_id', ${record.tenantId}, true)
-      `;
       const organization = await transaction.organization.findFirst({
         where: {
-          id: record.organizationId,
-          tenantId: record.tenantId,
+          id: requestContext.organizationId,
+          tenantId: requestContext.tenantId,
         },
         select: { name: true },
       });
@@ -569,8 +621,9 @@ export class MembershipRequestsService {
         }
 
         if (activate) {
-          await transaction.$queryRaw`
+          await transaction.$queryRaw<Array<{ locked: boolean }>>`
             SELECT pg_advisory_xact_lock(hashtextextended(${record.personId}, 1))
+              IS NULL AS locked
           `;
           const activeMembership = await transaction.membership.findFirst({
             where: {
@@ -655,6 +708,8 @@ export class MembershipRequestsService {
     const page = pageInput ?? 1;
     const pageSize = pageSizeInput ?? DEFAULT_REQUEST_PAGE_SIZE;
     if (
+      page < 1 ||
+      pageSize < 1 ||
       pageSize > MAX_REQUEST_PAGE_SIZE ||
       !Number.isSafeInteger((page - 1) * pageSize)
     ) {

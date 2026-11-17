@@ -18,15 +18,15 @@ export class RequestRegistrationDto {
   @IsEmail()
   @MaxLength(254)
   email!: string;
+
+  @IsString()
+  @MinLength(PASSWORD_MIN_LENGTH)
+  @MaxLength(PASSWORD_MAX_LENGTH)
+  password!: string;
 }
 
 export class CompleteRegistrationDto {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{43}$/)
   token!: string;
-
-  @IsString()
-  @MinLength(PASSWORD_MIN_LENGTH)
-  @MaxLength(PASSWORD_MAX_LENGTH)
-  password!: string;
 }

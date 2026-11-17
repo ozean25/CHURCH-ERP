@@ -60,7 +60,23 @@ describe('SessionService', () => {
     expect(createCall.data.idleTimeoutSeconds).toBe(1800);
   });
 
-  it('refuses to create sessions for inactive or unverified accounts', async () => {
+  it('refuses to create sessions for inactive accounts', async () => {
+    const { prisma, service } = createService();
+    vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
+      ...account,
+      status: UserAccountStatus.SUSPENDED,
+    } as never);
+
+    await expect(
+      service.createSession(account.id, {
+        idleTimeoutSeconds: 1800,
+        absoluteLifetimeSeconds: 604800,
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.userSession.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses to create sessions for unverified accounts', async () => {
     const { prisma, service } = createService();
     vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
       ...account,
@@ -115,6 +131,35 @@ describe('SessionService', () => {
           lastUsedAt: now,
         }),
       }),
+    );
+  });
+
+  it('revokes an existing session if the account is not verified', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const { prisma, service } = createService();
+    vi.mocked(prisma.userSession.findUnique).mockResolvedValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      userAccountId: account.id,
+      idleTimeoutSeconds: 60,
+      idleExpiresAt: new Date(now.getTime() + 30_000),
+      absoluteExpiresAt: new Date(now.getTime() + 60_000),
+      revokedAt: null,
+      userAccount: {
+        status: UserAccountStatus.ACTIVE,
+        emailVerifiedAt: null,
+      },
+    } as never);
+
+    await expect(service.getActiveSession('A'.repeat(43))).resolves.toBeNull();
+    expect(prisma.userSession.updateMany).toHaveBeenCalledWith(
+      {
+        where: {
+          id: '22222222-2222-4222-8222-222222222222',
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      },
     );
   });
 

@@ -4,26 +4,61 @@ import { PrismaService } from '../database/prisma.service';
 
 export const ORGANIZATION_PERMISSION = {
   READ: 'organization.read',
+  ASSIGNMENT_READ: 'organization.assignment.read',
+  ASSIGNMENT_CREATE: 'organization.assignment.create',
+  ASSIGNMENT_UPDATE: 'organization.assignment.update',
+  ASSIGNMENT_REVOKE: 'organization.assignment.revoke',
+  ROLE_MANAGE: 'organization.role.manage',
 } as const;
 
 export type OrganizationPermission =
   (typeof ORGANIZATION_PERMISSION)[keyof typeof ORGANIZATION_PERMISSION];
 
-const ROLE_PERMISSIONS: Partial<
-  Record<OrganizationRole, readonly OrganizationPermission[]>
+export const ORGANIZATION_ROLE_PERMISSIONS: Record<
+  OrganizationRole,
+  readonly OrganizationPermission[]
 > = {
   [OrganizationRole.ORGANIZATION_ADMINISTRATOR]: [
     ORGANIZATION_PERMISSION.READ,
+    ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
+    ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
+    ORGANIZATION_PERMISSION.ASSIGNMENT_UPDATE,
+    ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
+    ORGANIZATION_PERMISSION.ROLE_MANAGE,
   ],
   [OrganizationRole.PASTOR_CHURCH_LEADER]: [ORGANIZATION_PERMISSION.READ],
+  [OrganizationRole.MEMBERSHIP_SECRETARY]: [],
+  [OrganizationRole.TREASURER]: [],
+  [OrganizationRole.FINANCE_APPROVER]: [],
+  [OrganizationRole.MINISTRY_LEADER]: [],
+  [OrganizationRole.COMMUNICATIONS_OFFICER]: [],
   [OrganizationRole.READ_ONLY_AUDITOR]: [ORGANIZATION_PERMISSION.READ],
+  [OrganizationRole.MEMBER]: [],
 };
+
+export function roleHasOrganizationPermission(
+  role: OrganizationRole,
+  permission: OrganizationPermission,
+): boolean {
+  return ORGANIZATION_ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
 
 export const ORGANIZATION_READ_ROLES: OrganizationRole[] = [
   OrganizationRole.ORGANIZATION_ADMINISTRATOR,
   OrganizationRole.PASTOR_CHURCH_LEADER,
   OrganizationRole.READ_ONLY_AUDITOR,
 ];
+
+export const ORGANIZATION_MFA_REQUIRED_ROLES: OrganizationRole[] = [
+  OrganizationRole.ORGANIZATION_ADMINISTRATOR,
+  OrganizationRole.PASTOR_CHURCH_LEADER,
+];
+
+export function organizationRoleRequiresMfa(
+  role: OrganizationRole,
+): boolean {
+  return ORGANIZATION_MFA_REQUIRED_ROLES.includes(role);
+}
 
 export type OrganizationAuthorizationContext = {
   tenantId: string;
@@ -56,6 +91,23 @@ export class OrganizationAuthorizationService {
 
     if (!assignment) {
       throw new ForbiddenException('Organization access is not authorized.');
+    }
+
+    if (organizationRoleRequiresMfa(assignment.role)) {
+      const mfaCredential = await this.prisma.withUserAccount(
+        userAccountId,
+        (transaction) =>
+          transaction.mfaCredential.findUnique({
+            where: { userAccountId },
+            select: { enabledAt: true },
+          }),
+      );
+
+      if (!mfaCredential?.enabledAt) {
+        throw new ForbiddenException(
+          'Privileged organization access requires MFA enrollment.',
+        );
+      }
     }
 
     const authorized = await this.prisma.withTenantAndUserAccount(
@@ -105,7 +157,7 @@ export class OrganizationAuthorizationService {
 
     return {
       ...authorized,
-      permissions: [...ROLE_PERMISSIONS[authorized.role]!],
+      permissions: [...ORGANIZATION_ROLE_PERMISSIONS[authorized.role]],
     };
   }
 
@@ -129,6 +181,21 @@ export class OrganizationAuthorizationService {
 
     const availableOrganizations = [];
     for (const assignment of assignments) {
+      if (organizationRoleRequiresMfa(assignment.role)) {
+        const mfaCredential = await this.prisma.withUserAccount(
+          userAccountId,
+          (transaction) =>
+            transaction.mfaCredential.findUnique({
+              where: { userAccountId },
+              select: { enabledAt: true },
+            }),
+        );
+
+        if (!mfaCredential?.enabledAt) {
+          continue;
+        }
+      }
+
       const organization = await this.prisma.withTenantAndUserAccount(
         assignment.tenantId,
         userAccountId,

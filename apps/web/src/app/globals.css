@@ -866,6 +866,24 @@ input {
   padding: 11px 13px;
 }
 
+.registration-confirmation-title {
+  margin: 22px 0 0;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.registration-next-steps {
+  margin: 15px 0 0;
+  padding-left: 21px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.registration-next-steps li + li {
+  margin-top: 6px;
+}
+
 .mfa-enrollment {
   margin-top: 28px;
   padding-top: 20px;

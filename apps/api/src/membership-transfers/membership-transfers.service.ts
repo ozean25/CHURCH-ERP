@@ -84,6 +84,8 @@ export class MembershipTransfersService {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_TRANSFER_PAGE_SIZE;
     if (
+      page < 1 ||
+      pageSize < 1 ||
       pageSize > MAX_TRANSFER_PAGE_SIZE ||
       !Number.isSafeInteger((page - 1) * pageSize)
     ) {
@@ -459,8 +461,13 @@ export class MembershipTransfersService {
             'The source membership is no longer active.',
           );
         }
-        await transaction.$queryRaw`
-          SELECT pg_advisory_xact_lock(hashtextextended(${source.personId}, 1))
+        await transaction.$queryRaw<Array<{ locked: boolean }>>`
+          WITH lock_result AS (
+            SELECT pg_advisory_xact_lock(
+              hashtextextended(${source.personId}, 1)
+            )
+          )
+          SELECT TRUE AS locked FROM lock_result
         `;
         const lockedSource = await transaction.membership.findFirst({
           where: {
@@ -476,6 +483,13 @@ export class MembershipTransfersService {
             'The source membership is no longer active.',
           );
         }
+        await transaction.$queryRaw`
+          SELECT set_config(
+            'app.transfer_source_membership_id',
+            ${lockedSource.id},
+            true
+          )
+        `;
 
         const endedAt = now;
         const sourceUpdate = await transaction.membership.updateMany({
@@ -598,6 +612,13 @@ export class MembershipTransfersService {
     const originalOrganizationId = context.organizationId;
     await transaction.$queryRaw`
       SELECT set_config('app.membership_transfer_read', 'true', true)
+    `;
+    await transaction.$queryRaw`
+      SELECT set_config(
+        'app.transfer_source_membership_id',
+        ${record.membershipId},
+        true
+      )
     `;
     await transaction.$queryRaw`
       SELECT set_config(

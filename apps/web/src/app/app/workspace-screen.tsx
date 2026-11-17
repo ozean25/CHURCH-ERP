@@ -87,6 +87,10 @@ function StatusBadge({ children }: { children: string }) {
 
 function DashboardScreen() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [summaryState, setSummaryState] = useState<
+    "loading" | "no-organization" | "ready" | "error"
+  >("loading");
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -98,64 +102,137 @@ function DashboardScreen() {
 
       if (!activeOrganizationId) {
         setSummary(null);
+        setSummaryState("no-organization");
         return;
       }
 
+      setSummary(null);
+      setSummaryState("loading");
       try {
         const nextSummary = await getDashboardSummary(
           activeOrganizationId,
           controller.signal,
         );
+        if (controller.signal.aborted) return;
         setSummary(nextSummary);
+        setSummaryState("ready");
       } catch {
-        setSummary(null);
+        if (!controller.signal.aborted) {
+          setSummary(null);
+          setSummaryState("error");
+        }
       }
     }
 
     void loadDashboardSummary();
     return () => controller.abort();
-  }, []);
+  }, [retryCount]);
 
   const formatCount = (value: number | null) =>
     value === null ? "—" : new Intl.NumberFormat("en-US").format(value);
 
-  const attentionItems = summary?.attentionItems?.length
-    ? summary.attentionItems
-    : [{ label: "Live summary", count: 0, description: "Select an organization", tone: "blue" as const }];
+  const statusLabel = {
+    loading: "Loading live summary",
+    "no-organization": "No organization selected",
+    ready: "Organization live summary",
+    error: "Live summary unavailable",
+  }[summaryState];
+  const statusDescription = {
+    loading: "Loading the current organization summary",
+    "no-organization": "Choose an organization to load live data",
+    ready: "Current organization scope",
+    error: "Check access and retry",
+  }[summaryState];
+  const attentionItems = summary?.attentionItems ?? [];
 
   return (
     <>
       <PageHeading
-        eyebrow="WEDNESDAY, NOVEMBER 11, 2026"
+        eyebrow="WORKSPACE OVERVIEW"
         title="Good morning"
         description="Here is a snapshot of what is happening in your workspace."
       />
       <div className="workspace-section-caption">
-        <span>{summary ? "Organization live summary" : "Live values require an active organization"}</span>
-        <span>{summary ? "Current organization scope" : "Choose an organization to load data"}</span>
+        <span>{statusLabel}</span>
+        <span>{statusDescription}</span>
       </div>
+      {summaryState === "error" ? (
+        <div className="workspace-dashboard-error" role="alert">
+          <p>
+            We could not load the live summary. Check your sign-in and
+            organization access, then retry.
+          </p>
+          <button
+            className="workspace-select-button"
+            onClick={() => setRetryCount((count) => count + 1)}
+            type="button"
+          >
+            Try again
+          </button>
+        </div>
+      ) : null}
       <section aria-label="Organization summary" className="workspace-metrics-grid">
         <MetricCard
           label="Total members"
           value={formatCount(summary?.totalMembers ?? null)}
-          note={summary ? "Active member records" : "Waiting for live data"}
+          note={
+            summary
+              ? "Active member records"
+              : summaryState === "error"
+                ? "Unable to load"
+                : summaryState === "no-organization"
+                  ? "Select an organization"
+                  : "Loading"
+          }
         />
         <MetricCard
           label="Pending requests"
           value={formatCount(summary?.pendingRequests ?? null)}
-          note={summary ? "Awaiting review" : "Waiting for live data"}
+          note={
+            summary
+              ? "Awaiting review"
+              : summaryState === "error"
+                ? "Unable to load"
+                : summaryState === "no-organization"
+                  ? "Select an organization"
+                  : "Loading"
+          }
           tone="amber"
         />
         <MetricCard
           label="Authorized access"
           value={formatCount(summary?.activeAssignments ?? null)}
-          note={summary ? "Active assignments" : "Waiting for live data"}
+          note={
+            summary
+              ? "Active assignments"
+              : summaryState === "error"
+                ? "Unable to load"
+                : summaryState === "no-organization"
+                  ? "Select an organization"
+                  : "Loading"
+          }
           tone="green"
         />
         <MetricCard
           label="Live scope"
-          value={summary ? "Current org" : "No org"}
-          note={summary ? "Server-scoped summary" : "No active organization selected"}
+          value={
+            summary
+              ? "Current org"
+              : summaryState === "error"
+                ? "Unavailable"
+                : summaryState === "no-organization"
+                  ? "No org"
+                  : "Loading"
+          }
+          note={
+            summary
+              ? "Server-scoped summary"
+              : summaryState === "error"
+                ? "Check access and retry"
+                : summaryState === "no-organization"
+                  ? "No active organization selected"
+                  : "Loading summary"
+          }
           tone="violet"
         />
       </section>
@@ -165,12 +242,22 @@ function DashboardScreen() {
           <div className="workspace-panel-heading">
             <div>
               <h2 id="attention-title">Needs attention</h2>
-              <p>{summary ? "Current review queue" : "Waiting for live data"}</p>
+              <p>
+                {summaryState === "ready"
+                  ? "Current review queue"
+                  : summaryState === "error"
+                    ? "Unable to load the review queue"
+                    : summaryState === "no-organization"
+                      ? "Choose an organization"
+                      : "Loading the review queue"}
+              </p>
             </div>
-            <span className="workspace-panel-count">{summary ? summary.attentionItems.length : 0}</span>
+            <span className="workspace-panel-count">
+              {summary ? summary.attentionItems.length : "—"}
+            </span>
           </div>
           <ul className="workspace-attention-list">
-            {attentionItems.map((item) => (
+            {attentionItems.length ? attentionItems.map((item) => (
               <li key={item.label}>
                 <span className={`workspace-attention-icon ${item.tone}`}>{item.tone === "amber" ? "!" : "↗"}</span>
                 <span>
@@ -179,7 +266,17 @@ function DashboardScreen() {
                 </span>
                 <span aria-hidden="true">→</span>
               </li>
-            ))}
+            )) : (
+              <li className="workspace-attention-empty" role="status">
+                {summaryState === "ready"
+                  ? "Nothing needs attention."
+                  : summaryState === "error"
+                    ? "Attention items could not be loaded."
+                    : summaryState === "no-organization"
+                      ? "Choose an organization to see attention items."
+                      : "Loading attention items…"}
+              </li>
+            )}
           </ul>
           <p className="workspace-preview-footnote">Only approved organization-level summary data is connected to this screen.</p>
         </section>

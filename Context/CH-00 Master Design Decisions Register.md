@@ -342,7 +342,11 @@ The mobile application will use the same authoritative backend, organization bou
 
 ## 8.2 Email verification
 
-Email verification is required before normal account activation, subject to controlled registration and recovery exceptions.
+Registration creates a pending account with a password hash and an unverified
+email. The account becomes active, and sign-in is allowed, only after the
+recipient consumes a valid email verification link. Email verification does
+not grant organization access, membership, identity beyond control of the
+address, or administrative authority.
 
 Verification tokens must be single-use, expiring and protected against abuse.
 

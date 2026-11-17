@@ -12,9 +12,8 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export function EmailVerificationForm() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
-  const [password, setPassword] = useState("");
-  const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [verificationFinished, setVerificationFinished] = useState(false);
   const [message, setMessage] = useState("");
   const [hasError, setHasError] = useState(false);
 
@@ -24,53 +23,40 @@ export function EmailVerificationForm() {
     }
   }, [token]);
 
-  async function completeRegistration(event: FormEvent<HTMLFormElement>) {
+  async function verifyEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setIsSubmitting(true);
     setMessage("");
     setHasError(false);
 
-    const passwordLength = Array.from(password).length;
-    if (passwordLength < 15 || passwordLength > 256) {
-      setHasError(true);
-      setMessage("Use a password between 15 and 256 characters.");
-      return;
-    }
-    if (password !== passwordConfirmation) {
-      setHasError(true);
-      setMessage("The passwords do not match.");
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
       const response = await fetch(
         `${API_BASE_URL}/api/v1/auth/registration/complete`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token, password }),
+          body: JSON.stringify({ token }),
         },
       );
 
       if (response.ok) {
+        setVerificationFinished(true);
         setMessage(
-          "If the verification link is valid, registration has been completed. You can sign in when authentication is available.",
+          "If the verification link was valid, your email is verified. You can sign in now.",
         );
-        setPassword("");
-        setPasswordConfirmation("");
       } else if (response.status === 429) {
         setHasError(true);
-        setMessage("Too many requests. Please wait before trying again.");
+        setMessage("Too many verification attempts. Please wait before trying again.");
       } else {
         setHasError(true);
         setMessage(
-          "We could not complete registration right now. Please try again later.",
+          "We could not verify your email right now. Request a new verification link and try again.",
         );
       }
     } catch {
       setHasError(true);
       setMessage(
-        "We could not reach the registration service. Please try again later.",
+        "We could not reach the verification service. Please try again later.",
       );
     } finally {
       setIsSubmitting(false);
@@ -88,61 +74,51 @@ export function EmailVerificationForm() {
         </div>
         <div className="login-content">
           <p className="section-kicker">EMAIL VERIFICATION</p>
-          <h1 id="verification-title">Finish creating your account</h1>
+          <h1 id="verification-title">Verify your email address</h1>
           {TOKEN_PATTERN.test(token) ? (
             <>
               <p className="login-intro">
-                Choose a password to complete email verification. Your account
-                will not have church or organization access yet.
+                Confirm this email address to activate sign-in. Your password
+                is already set; verification does not grant church access.
               </p>
-              <form
-                aria-describedby="verification-status"
-                className="login-form"
-                onSubmit={completeRegistration}
-              >
-                <label htmlFor="registration-password">Password</label>
-                <input
-                  autoComplete="new-password"
-                  id="registration-password"
-                  maxLength={256}
-                  minLength={15}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  type="password"
-                  value={password}
-                />
-                <label htmlFor="registration-password-confirmation">
-                  Confirm password
-                </label>
-                <input
-                  autoComplete="new-password"
-                  id="registration-password-confirmation"
-                  maxLength={256}
-                  minLength={15}
-                  onChange={(event) =>
-                    setPasswordConfirmation(event.target.value)
-                  }
-                  required
-                  type="password"
-                  value={passwordConfirmation}
-                />
-                <button
-                  className="button button-primary login-submit"
-                  disabled={isSubmitting}
-                  type="submit"
-                >
-                  {isSubmitting ? "Completing…" : "Verify and create account"}
-                </button>
-              </form>
-              {message ? (
-                <p
-                  className="login-status"
-                  id="verification-status"
-                  role={hasError ? "alert" : "status"}
-                >
-                  {message}
-                </p>
-              ) : null}
+              {verificationFinished ? (
+                <>
+                  <p className="login-status" role="status">
+                    {message}
+                  </p>
+                  <Link
+                    className="button button-primary login-submit"
+                    href="/login"
+                  >
+                    Go to sign in
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <form
+                    aria-describedby="verification-status"
+                    className="login-form"
+                    onSubmit={verifyEmail}
+                  >
+                    <button
+                      className="button button-primary login-submit"
+                      disabled={isSubmitting}
+                      type="submit"
+                    >
+                      {isSubmitting ? "Verifying…" : "Verify email"}
+                    </button>
+                  </form>
+                  {message ? (
+                    <p
+                      className="login-status"
+                      id="verification-status"
+                      role={hasError ? "alert" : "status"}
+                    >
+                      {message}
+                    </p>
+                  ) : null}
+                </>
+              )}
             </>
           ) : (
             <>
@@ -151,7 +127,7 @@ export function EmailVerificationForm() {
                 link to continue.
               </p>
               <Link className="button button-primary login-submit" href="/register">
-                Request another link
+                Return to registration
               </Link>
             </>
           )}

@@ -1,9 +1,15 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class VerificationEmailService {
+  private readonly logger = new Logger(VerificationEmailService.name);
+
   constructor(private readonly config: ConfigService) {}
 
   async sendVerification(email: string, token: string): Promise<void> {
@@ -55,7 +61,19 @@ export class VerificationEmailService {
     const from = this.config.get<string>('EMAIL_FROM');
     const publicAppUrl = this.config.get<string>('PUBLIC_APP_URL');
 
+    const missingConfiguration = [
+      !smtpUrl ? 'SMTP_URL' : null,
+      !from ? 'EMAIL_FROM' : null,
+      !publicAppUrl ? 'PUBLIC_APP_URL' : null,
+    ].filter((key): key is string => key !== null);
     if (!smtpUrl || !from || !publicAppUrl) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'auth.email.configuration_missing',
+          operation: path,
+          missingConfiguration,
+        }),
+      );
       throw new ServiceUnavailableException(unavailableMessage);
     }
 
@@ -70,6 +88,13 @@ export class VerificationEmailService {
       }
       appOrigin = parsed.origin;
     } catch {
+      this.logger.error(
+        JSON.stringify({
+          event: 'auth.email.configuration_invalid',
+          operation: path,
+          setting: 'PUBLIC_APP_URL',
+        }),
+      );
       throw new ServiceUnavailableException(unavailableMessage);
     }
 
@@ -90,7 +115,41 @@ export class VerificationEmailService {
           expiryNotice,
         ].join('\n'),
       });
-    } catch {
+    } catch (error) {
+      const errorCode =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof error.code === 'string' &&
+        /^[A-Za-z0-9_]{1,32}$/.test(error.code)
+          ? error.code.toUpperCase()
+          : 'UNKNOWN';
+      const responseCode =
+        typeof error === 'object' &&
+        error !== null &&
+        'responseCode' in error &&
+        typeof error.responseCode === 'number' &&
+        Number.isInteger(error.responseCode)
+          ? error.responseCode
+          : undefined;
+      const command =
+        typeof error === 'object' &&
+        error !== null &&
+        'command' in error &&
+        typeof error.command === 'string' &&
+        ['CONN', 'AUTH', 'MAIL', 'RCPT', 'DATA'].includes(error.command)
+          ? error.command
+          : undefined;
+      this.logger.error(
+        JSON.stringify({
+          event: 'auth.email.delivery_failed',
+          operation: path,
+          errorType: error instanceof Error ? error.name : 'UnknownException',
+          errorCode,
+          ...(responseCode === undefined ? {} : { responseCode }),
+          ...(command === undefined ? {} : { command }),
+        }),
+      );
       throw new ServiceUnavailableException(unavailableMessage);
     } finally {
       transport.close();

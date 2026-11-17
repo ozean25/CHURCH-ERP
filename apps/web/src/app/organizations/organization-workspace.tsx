@@ -102,17 +102,24 @@ export function OrganizationWorkspace() {
     useState<VerifiedOrganization | null>(null);
   const [selectionAttempt, setSelectionAttempt] = useState(0);
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function loadOrganizations() {
+      setIsLoading(true);
+      setLoadError("");
+      setMessage("");
+      setVerifiedOrganization(null);
       try {
         const sessionResponse = await fetch(
           `${API_BASE_URL}/api/v1/auth/session`,
           { credentials: "include", cache: "no-store", signal: controller.signal },
         );
         if (sessionResponse.status === 401) {
+          window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
           setIsAuthenticated(false);
           return;
         }
@@ -126,6 +133,7 @@ export function OrganizationWorkspace() {
           { credentials: "include", cache: "no-store", signal: controller.signal },
         );
         if (organizationsResponse.status === 401) {
+          window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
           setIsAuthenticated(false);
           return;
         }
@@ -151,7 +159,7 @@ export function OrganizationWorkspace() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setMessage("We could not load your organization access. Please try again.");
+          setLoadError("We could not load your organization access.");
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -162,7 +170,7 @@ export function OrganizationWorkspace() {
 
     void loadOrganizations();
     return () => controller.abort();
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     if (!isAuthenticated || !selectedOrganizationId) {
@@ -263,6 +271,21 @@ export function OrganizationWorkspace() {
           <div className="organization-loading" role="status">
             <span aria-hidden="true" className="organization-loading-mark" />
             <span>Checking your sign-in and organization access…</span>
+          </div>
+        ) : loadError ? (
+          <div className="organization-empty" role="alert">
+            <h2>Organization access unavailable</h2>
+            <p>{loadError} Your access has not been confirmed.</p>
+            <button
+              className="button button-primary"
+              onClick={() => {
+                setIsLoading(true);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+              type="button"
+            >
+              Try again
+            </button>
           </div>
         ) : isAuthenticated === false ? (
           <div className="organization-empty">

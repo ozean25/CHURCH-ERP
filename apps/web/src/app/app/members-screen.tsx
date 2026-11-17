@@ -254,7 +254,10 @@ export function MembersScreen() {
                 <span>
                   Showing {firstItem}–{lastItem} of {result?.total ?? 0} members
                 </span>
-                <div>
+                <div
+                  aria-label="Member directory pagination"
+                  role="group"
+                >
                   <button
                     disabled={page <= 1}
                     onClick={() => setPage((current) => current - 1)}

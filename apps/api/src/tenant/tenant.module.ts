@@ -13,6 +13,6 @@ import { TenantService } from './tenant.service';
     TenantService,
     TenantGuard,
   ],
-  exports: [TenantService],
+  exports: [TenantService, OrganizationAuthorizationService],
 })
 export class TenantModule {}

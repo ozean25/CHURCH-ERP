@@ -15,10 +15,11 @@ export default function RegisterPage() {
 
         <div className="login-content">
           <p className="section-kicker">CREATE YOUR ACCOUNT</p>
-          <h1 id="register-title">Start with your email</h1>
+          <h1 id="register-title">Create your account</h1>
           <p className="login-intro">
-            We will send a verification link. Creating an account does not grant
-            access to a church or its records.
+            Choose a password now, then verify your email before signing in.
+            Creating an account does not grant access to a church or its
+            records.
           </p>
           <RegistrationRequestForm />
           <p className="login-help">

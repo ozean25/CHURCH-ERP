@@ -22,15 +22,16 @@ const rateLimitSecret = 'registration-integration-secret-32-bytes';
 describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
   let prisma: PrismaService | undefined;
   let service: RegistrationService | undefined;
-  let token: string | undefined;
+  let verificationToken: string | undefined;
   let recoveryToken: string | undefined;
   let emailChangeToken: string | undefined;
   let testAccountId: string | undefined;
   const email = `${randomUUID()}@registration-test.invalid`;
+  const changedEmail = `${randomUUID()}@registration-change.test`;
   const networkAddress = `registration-test-${randomUUID()}`;
   const emailService = {
     sendVerification: vi.fn().mockImplementation((_email: string, value: string) => {
-      token = value;
+      verificationToken = value;
       return Promise.resolve();
     }),
     sendPasswordRecovery: vi.fn().mockImplementation((_email: string, value: string) => {
@@ -97,18 +98,18 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
         where: { userAccount: { id: testAccountId } },
       });
       await prisma?.userAccount.deleteMany({
-        where: { id: testAccountId, email: { in: [email, 'changed-registration@example.test'] } },
+        where: { id: testAccountId, email: { in: [email, changedEmail] } },
       });
       await prisma?.emailVerificationChallenge.deleteMany({ where: { email } });
       const keys = [
-        `registration-request:email:${email}`,
-        `registration-request:network:${networkAddress}`,
+        `registration:email:${email}`,
+        `registration:network:${networkAddress}`,
         `registration-complete:network:${networkAddress}`,
         `login:email:${email}`,
-        `login:email:changed-registration@example.test`,
+        `login:email:${changedEmail}`,
         `login:network:${networkAddress}`,
         `login-failure:email:${email}`,
-        `login-failure:email:changed-registration@example.test`,
+        `login-failure:email:${changedEmail}`,
         `password-recovery-request:email:${email}`,
         `password-recovery-request:network:${networkAddress}`,
         `password-recovery-complete:network:${networkAddress}`,
@@ -117,10 +118,10 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
           : []),
         `email-change-request:network:${networkAddress}`,
         `email-change-complete:network:${networkAddress}`,
-        ...(token
+        ...(verificationToken
           ? [
               `registration-complete:token:${createHash('sha256')
-                .update(token)
+                .update(verificationToken)
                 .digest('hex')}`,
             ]
           : []),
@@ -149,49 +150,27 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     }
   });
 
-  it('creates a verified account only after a one-time email challenge completes', async () => {
-    await service!.requestVerification(email, networkAddress);
-    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-
-    const storedChallenge = await prisma!.emailVerificationChallenge.findUnique({
-      where: {
-        tokenHash: createHash('sha256').update(token!).digest('hex'),
-      },
-    });
-    expect(storedChallenge?.email).toBe(email);
-    expect(storedChallenge?.tokenHash).not.toBe(token);
-    await expect(
-      prisma!.userAccount.findUnique({ where: { email } }),
-    ).resolves.toBeNull();
-
-    await service!.completeRegistration(
-      token!,
+  it('requires email verification before sign-in and activates only once', async () => {
+    await service!.register(
+      email,
       'a sufficiently long registration password',
       networkAddress,
     );
-
+    expect(verificationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const storedChallenge = await prisma!.emailVerificationChallenge.findUnique({
+      where: {
+        tokenHash: createHash('sha256').update(verificationToken!).digest('hex'),
+      },
+    });
     const account = await prisma!.userAccount.findUnique({ where: { email } });
     testAccountId = account?.id;
     expect(account).toMatchObject({
       email,
-      status: UserAccountStatus.ACTIVE,
-      emailVerifiedAt: expect.any(Date),
+      status: UserAccountStatus.PENDING_VERIFICATION,
+      emailVerifiedAt: null,
     });
     expect(account?.passwordHash).toMatch(/^\$argon2id\$/);
-    expect(storedChallenge?.consumedAt).toBeNull();
-    await expect(
-      prisma!.emailVerificationChallenge.findUnique({
-        where: { tokenHash: createHash('sha256').update(token!).digest('hex') },
-      }),
-    ).resolves.toMatchObject({ consumedAt: expect.any(Date) });
-
-    await service!.completeRegistration(
-      token!,
-      'a different sufficiently long password',
-      networkAddress,
-    );
-    const unchanged = await prisma!.userAccount.findUnique({ where: { email } });
-    expect(unchanged?.passwordHash).toBe(account?.passwordHash);
+    expect(storedChallenge?.tokenHash).not.toBe(verificationToken);
 
     const csrf = new CsrfService(
       new ConfigService({ CSRF_SECRET: rateLimitSecret }),
@@ -221,6 +200,29 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       mfa,
       authenticationAudit,
     );
+    await expect(
+      authentication.login(
+        email,
+        'a sufficiently long registration password',
+        networkAddress,
+      ),
+    ).rejects.toThrow();
+
+    await service!.completeRegistration(verificationToken!, networkAddress);
+    const verifiedAccount = await prisma!.userAccount.findUnique({
+      where: { email },
+    });
+    expect(verifiedAccount).toMatchObject({
+      status: UserAccountStatus.ACTIVE,
+      emailVerifiedAt: expect.any(Date),
+    });
+    await expect(
+      prisma!.emailVerificationChallenge.findUnique({
+        where: {
+          tokenHash: createHash('sha256').update(verificationToken!).digest('hex'),
+        },
+      }),
+    ).resolves.toMatchObject({ consumedAt: expect.any(Date) });
     const login = await authentication.login(
       email,
       'a sufficiently long registration password',
@@ -233,6 +235,12 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     expect(csrf.matches(login.token, csrfToken)).toBe(true);
     await expect(sessions.getActiveSession(login.token)).resolves.toMatchObject({
       id: login.id,
+    });
+    await expect(
+      authentication.getAuthenticatedAccount(account!.id),
+    ).resolves.toMatchObject({
+      email,
+      emailVerified: true,
     });
     await expect(
       authentication.login(
@@ -298,7 +306,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     );
     await emailChange.requestChange(
       account!.id,
-      'changed-registration@example.test',
+      changedEmail,
       'a newly chosen registration password',
       networkAddress,
     );
@@ -312,7 +320,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
         },
       }),
     ).resolves.toMatchObject({
-      newEmail: 'changed-registration@example.test',
+      newEmail: changedEmail,
       consumedAt: null,
     });
     await emailChange.completeChange(emailChangeToken!, networkAddress);
@@ -325,7 +333,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       ),
     ).rejects.toThrow();
     const changedEmailLogin = await authentication.login(
-      'changed-registration@example.test',
+      changedEmail,
       'a newly chosen registration password',
       networkAddress,
     );
@@ -359,7 +367,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       sessions.getActiveSession(changedEmailLogin.token),
     ).resolves.toBeNull();
     const totpLogin = await authentication.login(
-      'changed-registration@example.test',
+      changedEmail,
       'a newly chosen registration password',
       networkAddress,
     );
@@ -402,7 +410,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     ).rejects.toThrow();
 
     const recoveryLogin = await authentication.login(
-      'changed-registration@example.test',
+      changedEmail,
       'a newly chosen registration password',
       networkAddress,
     );
@@ -416,7 +424,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     );
     await authentication.logout(account!.id, recoverySession.token);
     const recoveryReuseLogin = await authentication.login(
-      'changed-registration@example.test',
+      changedEmail,
       'a newly chosen registration password',
       networkAddress,
     );
@@ -432,7 +440,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     ).rejects.toThrow();
 
     const staleMfaLogin = await authentication.login(
-      'changed-registration@example.test',
+      changedEmail,
       'a newly chosen registration password',
       networkAddress,
     );
@@ -440,7 +448,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       throw new Error('An MFA challenge was expected.');
     }
     await recovery.requestRecovery(
-      'changed-registration@example.test',
+      changedEmail,
       networkAddress,
     );
     await recovery.completeRecovery(
@@ -458,7 +466,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
     await expect(mfa.isEnabled(account!.id)).resolves.toBe(true);
 
     const postRecoveryLogin = await authentication.login(
-      'changed-registration@example.test',
+      changedEmail,
       'a further newly chosen registration password',
       networkAddress,
     );

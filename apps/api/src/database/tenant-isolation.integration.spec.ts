@@ -299,7 +299,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
                 tenantId: tenantIds[0],
                 organizationId: otherOrganizationId,
                 personId: staffPersonId,
-                status: MembershipStatus.ACTIVE,
+                status: MembershipStatus.INACTIVE,
               },
             ],
           });
@@ -376,8 +376,8 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           );
         expect(tenantIsolatedRecords).toEqual([]);
 
-        await expect(
-          runtime!.withTenantOrganizationAndUserAccount(
+        const unauthorizedMembershipUpdate =
+          await runtime!.withTenantOrganizationAndUserAccount(
             tenantIds[0],
             organizationIds[0],
             staffAccountId,
@@ -386,8 +386,8 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
                 where: { id: staffMembershipId },
                 data: { status: MembershipStatus.INACTIVE },
               }),
-          ),
-        ).rejects.toThrow();
+          );
+        expect(unauthorizedMembershipUpdate.count).toBe(0);
       } finally {
         await setup.$transaction(async (transaction) => {
           await transaction.$queryRaw`

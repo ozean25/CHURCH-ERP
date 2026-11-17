@@ -75,13 +75,14 @@ export class AuthController {
     @Body() body: RequestRegistrationDto,
     @Req() request: Request,
   ) {
-    await this.registration.requestVerification(
+    await this.registration.register(
       body.email,
+      body.password,
       this.getNetworkAddress(request),
     );
     return {
       message:
-        'If this address can be used to create an account, a verification email will be sent.',
+        'If this address can be registered, a verification email will be sent.',
     };
   }
 
@@ -93,12 +94,11 @@ export class AuthController {
   ) {
     await this.registration.completeRegistration(
       body.token,
-      body.password,
       this.getNetworkAddress(request),
     );
     return {
       message:
-        'If the verification link is valid, registration has been completed.',
+        'If the verification link is valid, the email has been verified.',
     };
   }
 

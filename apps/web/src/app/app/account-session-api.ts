@@ -2,7 +2,7 @@ import { API_BASE_URL } from "./workspace-context";
 
 export type AccountSession = {
   email: string;
-  emailVerified: true;
+  emailVerified: boolean;
   mfaEnabled: boolean;
   idleExpiresAt: string;
   absoluteExpiresAt: string;
@@ -45,7 +45,7 @@ export async function getAccountSession(
     !isRecord(value) ||
     !isRecord(value.account) ||
     typeof value.account.email !== "string" ||
-    value.account.emailVerified !== true ||
+    typeof value.account.emailVerified !== "boolean" ||
     typeof value.account.mfaEnabled !== "boolean" ||
     !isValidDate(value.idleExpiresAt) ||
     !isValidDate(value.absoluteExpiresAt)
@@ -55,7 +55,7 @@ export async function getAccountSession(
 
   return {
     email: value.account.email,
-    emailVerified: true,
+    emailVerified: value.account.emailVerified,
     mfaEnabled: value.account.mfaEnabled,
     idleExpiresAt: value.idleExpiresAt,
     absoluteExpiresAt: value.absoluteExpiresAt,

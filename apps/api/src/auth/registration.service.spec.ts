@@ -10,10 +10,10 @@ import { RegistrationService } from './registration.service';
 import { VerificationEmailService } from './verification-email.service';
 
 const email = 'person@example.test';
-const token = 'A'.repeat(43);
 const challenge = {
   id: '22222222-2222-4222-8222-222222222222',
   email,
+  registrationPasswordHash: '$argon2id$test-hash',
   expiresAt: new Date(Date.now() + 60_000),
   consumedAt: null,
 };
@@ -21,6 +21,8 @@ const challenge = {
 function createService() {
   const transaction = {
     emailVerificationChallenge: {
+      create: vi.fn().mockResolvedValue({ id: challenge.id }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     userAccount: {
@@ -30,16 +32,10 @@ function createService() {
       }),
       update: vi.fn(),
     },
-    auditEvent: {
-      create: vi.fn().mockResolvedValue({
-        id: '33333333-3333-4333-8333-333333333333',
-      }),
-    },
     $queryRaw: vi.fn().mockResolvedValue([]),
   };
   const prisma = {
     emailVerificationChallenge: {
-      create: vi.fn().mockResolvedValue({ id: challenge.id }),
       findUnique: vi.fn().mockResolvedValue(challenge),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -77,19 +73,38 @@ function createService() {
 }
 
 describe('RegistrationService', () => {
-  it('sends a single-use token while storing only its digest', async () => {
-    const { emailService, prisma, rateLimit, service } = createService();
-    await service.requestVerification(' Person@Example.Test ', '127.0.0.1');
+  it('creates a pending account and sends a single-use token while storing only its digest', async () => {
+    const {
+      emailService,
+      passwords,
+      rateLimit,
+      service,
+      transaction,
+    } = createService();
+    await service.register(
+      ' Person@Example.Test ',
+      'a long secure test password',
+      '127.0.0.1',
+    );
 
     expect(rateLimit.assertAllowed).toHaveBeenCalledWith(
-      'registration-request',
+      'registration',
       [
         { value: 'email:person@example.test', limit: 3 },
         { value: 'network:127.0.0.1', limit: 10 },
       ],
       3600,
     );
-    expect(prisma.emailVerificationChallenge.create).toHaveBeenCalledWith(
+    expect(transaction.userAccount.create).toHaveBeenCalledWith({
+      data: {
+        email,
+        passwordHash: '$argon2id$test-hash',
+        status: UserAccountStatus.PENDING_VERIFICATION,
+      },
+      select: { id: true },
+    });
+    expect(passwords.hash).toHaveBeenCalledWith('a long secure test password');
+    expect(transaction.emailVerificationChallenge.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           email,
@@ -98,7 +113,10 @@ describe('RegistrationService', () => {
         }),
       }),
     );
-    const stored = vi.mocked(prisma.emailVerificationChallenge.create)
+    expect(transaction.emailVerificationChallenge.deleteMany).toHaveBeenCalledWith({
+      where: { email, consumedAt: null },
+    });
+    const stored = vi.mocked(transaction.emailVerificationChallenge.create)
       .mock.calls[0][0].data;
     const sentToken = vi.mocked(emailService.sendVerification).mock.calls[0][1];
     expect(stored.tokenHash).toBe(
@@ -117,38 +135,86 @@ describe('RegistrationService', () => {
     );
 
     await expect(
-      service.requestVerification(email, '127.0.0.1'),
+      service.register(email, 'a long secure test password', '127.0.0.1'),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(prisma.emailVerificationChallenge.deleteMany).toHaveBeenCalledWith({
       where: { id: challenge.id },
     });
   });
 
-  it('activates only a verified email and creates no organization access', async () => {
-    const { audit, passwords, rateLimit, service, transaction } =
-      createService();
-    await service.completeRegistration(token, 'a long secure test password', '127.0.0.1');
+  it('does not replace credentials on an existing active account', async () => {
+    const { service, transaction } = createService();
+    vi.mocked(transaction.userAccount.findUnique).mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      status: UserAccountStatus.ACTIVE,
+      emailVerifiedAt: null,
+    } as never);
+
+    await service.register(email, 'a long secure test password', '127.0.0.1');
+
+    expect(transaction.userAccount.create).not.toHaveBeenCalled();
+    expect(transaction.userAccount.update).not.toHaveBeenCalled();
+    expect(transaction.emailVerificationChallenge.create).toHaveBeenCalled();
+  });
+
+  it('does not send registration links to already verified or inactive accounts', async () => {
+    const { emailService, service, transaction } = createService();
+    vi.mocked(transaction.userAccount.findUnique).mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      status: UserAccountStatus.ACTIVE,
+      emailVerifiedAt: new Date(),
+    } as never);
+
+    await service.register(email, 'a long secure test password', '127.0.0.1');
+
+    expect(transaction.emailVerificationChallenge.create).not.toHaveBeenCalled();
+    expect(emailService.sendVerification).not.toHaveBeenCalled();
+  });
+
+  it('does not send registration links to suspended accounts', async () => {
+    const { emailService, service, transaction } = createService();
+    vi.mocked(transaction.userAccount.findUnique).mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      status: UserAccountStatus.SUSPENDED,
+      emailVerifiedAt: null,
+    } as never);
+
+    await service.register(email, 'a long secure test password', '127.0.0.1');
+
+    expect(transaction.emailVerificationChallenge.create).not.toHaveBeenCalled();
+    expect(emailService.sendVerification).not.toHaveBeenCalled();
+  });
+
+  it('activates and verifies a pending account when its token is consumed', async () => {
+    const { audit, rateLimit, service, transaction } = createService();
+    vi.mocked(transaction.userAccount.findUnique).mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      status: UserAccountStatus.PENDING_VERIFICATION,
+      emailVerifiedAt: null,
+    } as never);
+
+    await service.completeRegistration('A'.repeat(43), '127.0.0.1');
 
     expect(rateLimit.assertAllowed).toHaveBeenCalledWith(
       'registration-complete',
       [
         { value: 'network:127.0.0.1', limit: 10 },
         {
-          value: `token:${createHash('sha256').update(token).digest('hex')}`,
+          value: `token:${createHash('sha256')
+            .update('A'.repeat(43))
+            .digest('hex')}`,
           limit: 5,
         },
       ],
       3600,
     );
     expect(transaction.emailVerificationChallenge.updateMany).toHaveBeenCalled();
-    expect(transaction.userAccount.create).toHaveBeenCalledWith({
+    expect(transaction.userAccount.update).toHaveBeenCalledWith({
+      where: { id: '11111111-1111-4111-8111-111111111111' },
       data: {
-        email,
-        passwordHash: '$argon2id$test-hash',
         status: UserAccountStatus.ACTIVE,
         emailVerifiedAt: expect.any(Date),
       },
-      select: { id: true },
     });
     expect(audit.record).toHaveBeenCalledWith(
       {
@@ -158,32 +224,18 @@ describe('RegistrationService', () => {
       },
       transaction,
     );
-    expect(passwords.hash).toHaveBeenCalledWith('a long secure test password');
-  });
-
-  it('does not change credentials on an already-active account', async () => {
-    const { service, transaction } = createService();
-    vi.mocked(transaction.userAccount.findUnique).mockResolvedValue({
-      id: '11111111-1111-4111-8111-111111111111',
-      status: UserAccountStatus.ACTIVE,
-      emailVerifiedAt: new Date(),
-    } as never);
-
-    await service.completeRegistration(token, 'a long secure test password', '127.0.0.1');
-
-    expect(transaction.userAccount.create).not.toHaveBeenCalled();
-    expect(transaction.userAccount.update).not.toHaveBeenCalled();
   });
 
   it('ignores expired or consumed verification challenges', async () => {
-    const { passwords, prisma, service } = createService();
+    const { prisma, service, transaction } = createService();
     vi.mocked(prisma.emailVerificationChallenge.findUnique).mockResolvedValue({
       ...challenge,
       expiresAt: new Date(Date.now() - 1),
     } as never);
 
-    await service.completeRegistration(token, 'a long secure test password', '127.0.0.1');
+    await service.completeRegistration('A'.repeat(43), '127.0.0.1');
 
-    expect(passwords.hash).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(transaction.userAccount.update).not.toHaveBeenCalled();
   });
 });

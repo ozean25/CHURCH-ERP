@@ -237,20 +237,6 @@
   flex: 0 0 auto;
 }
 
-.workspace-nav-count {
-  display: grid;
-  min-width: 19px;
-  height: 19px;
-  flex: 0 0 auto;
-  place-items: center;
-  margin-left: auto;
-  border-radius: 999px;
-  background: #f8edda;
-  color: #8a5d19;
-  font-size: 10px;
-  font-weight: 700;
-}
-
 .workspace-sidebar-footer {
   display: flex;
   align-items: center;
@@ -383,6 +369,16 @@
   background: #fcf9f2;
   color: #66542d;
   padding: 10px 13px;
+}
+
+.workspace-connection-warning {
+  margin: 0 0 12px;
+  border-left: 3px solid #a34a24;
+  background: #fff4ed;
+  color: #71341e;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 11px 13px;
 }
 
 .workspace-notice-icon {
@@ -692,6 +688,25 @@
   font-weight: 700;
 }
 
+.workspace-dashboard-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+  border-left: 3px solid #a34a24;
+  background: #fff4ed;
+  color: #71341e;
+  padding: 11px 13px;
+}
+
+.workspace-dashboard-error p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .workspace-attention-list {
   display: grid;
   gap: 0;
@@ -706,6 +721,13 @@
   gap: 10px;
   border-top: 1px solid #f0f2f5;
   padding: 13px 0;
+}
+
+.workspace-attention-list li.workspace-attention-empty {
+  display: block;
+  color: #68798b;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .workspace-attention-list li > span:nth-child(2) {

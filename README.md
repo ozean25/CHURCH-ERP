@@ -63,24 +63,30 @@ Open `http://localhost:3000`.
    `http://localhost:4000/api/v1/health`; dependency readiness is available at
    `http://localhost:4000/api/v1/health/ready`.
 
-To enable registration requests, configure `SMTP_URL`, `EMAIL_FROM`, and
-`PUBLIC_APP_URL` in the ignored `.env`. The local PostgreSQL setup script
-generates `AUTH_RATE_LIMIT_SECRET`; the API fails closed on registration if
-that secret is missing or shorter than 32 bytes. Keep SMTP credentials and the
-rate-limit secret in a deployment secret manager outside local development.
+To enable registration and verification email, configure `AUTH_RATE_LIMIT_SECRET`,
+`SMTP_URL`, `EMAIL_FROM`, and `PUBLIC_APP_URL` in the ignored `.env`; the local
+PostgreSQL setup script generates the rate-limit secret.
 
-Registration is a two-step process:
+For local email testing, run `.\scripts\configure-mailtrap-sandbox.ps1`. It
+prompts for the Mailtrap sandbox credentials without echoing the password and
+updates only the email settings in the ignored `.env`. Sandbox messages are
+captured by Mailtrap and are not delivered to real inboxes. Do not use these
+settings for production.
 
-1. `POST /api/v1/auth/registration/request` with `{"email":"..."}` sends a
-   time-limited verification link and always returns a non-enumerating message.
-2. The recipient completes registration with
-   `POST /api/v1/auth/registration/complete`, passing the link token and a
-   password of 15-256 characters. Passwords are not silently truncated.
+Registration collects an email address and a 15-256 character password at
+`POST /api/v1/auth/registration/request`. It creates a pending account, stores
+the Argon2id password hash, and sends a single-use, 30-minute verification
+link. `POST /api/v1/auth/registration/complete` consumes the link, marks the
+email verified, and activates the account. Sign-in is denied until then.
+Registration never grants organization or tenant access. Passwords are not
+silently truncated.
 
-Verification requests are rate-limited by email and network; completion is
-rate-limited by token and network. Completing registration creates only an
-account; organization and tenant access require later, separately authorized
-workflows.
+Registration is rate-limited by email and network. Passwords are hashed with
+Argon2id and never logged or stored in plaintext.
+Verification tokens are high-entropy random values; only their SHA-256 digests
+are stored. If delivery fails, the challenge is removed and registration
+returns a service-unavailable error; inspect sanitized API email events without
+logging or sharing SMTP credentials, tokens, or recipient details.
 
 The runtime login must remain a non-owner, non-superuser role without
 `BYPASSRLS`. The migration connection is separate from the runtime connection.
@@ -89,12 +95,11 @@ Restrict `CORS_ORIGINS` to the exact web origins that need browser access.
 The local bootstrap script is for a developer workstation only; production
 role passwords must be provisioned through the deployment secret manager.
 
-Registration, password recovery, and email-change verification require
-`SMTP_URL`, `EMAIL_FROM`, and `PUBLIC_APP_URL`. Configure them in the ignored
-`.env`; the API fails closed for registration until an email transport is
-configured. Recovery requests always return a generic response to avoid
-account enumeration; delivery failures are logged without exposing account
-status. The local setup script generates separate `AUTH_RATE_LIMIT_SECRET` and
+Password recovery and email-change verification require `SMTP_URL`,
+`EMAIL_FROM`, and `PUBLIC_APP_URL`. Configure them in the ignored `.env`.
+Recovery requests always return a generic response to avoid account
+enumeration; delivery failures are logged without exposing account status.
+The local setup script generates separate `AUTH_RATE_LIMIT_SECRET` and
 `CSRF_SECRET` values (at least 32 bytes) and a 32-byte base64url
 `MFA_ENCRYPTION_KEY`. Provision all three as secrets in deployed environments.
 Keep the MFA key stable and backed up securely: losing or rotating it without

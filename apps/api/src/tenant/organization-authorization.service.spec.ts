@@ -5,7 +5,9 @@ import { PrismaService } from '../database/prisma.service';
 import {
   ORGANIZATION_PERMISSION,
   ORGANIZATION_READ_ROLES,
+  ORGANIZATION_ROLE_PERMISSIONS,
   OrganizationAuthorizationService,
+  roleHasOrganizationPermission,
 } from './organization-authorization.service';
 
 const accountId = '11111111-1111-4111-8111-111111111111';
@@ -20,6 +22,9 @@ function createHarness() {
     },
     organization: {
       findFirst: vi.fn(),
+    },
+    mfaCredential: {
+      findUnique: vi.fn().mockResolvedValue({ enabledAt: new Date() }),
     },
   };
   const prisma = {
@@ -46,7 +51,7 @@ function createHarness() {
 }
 
 describe('OrganizationAuthorizationService', () => {
-  it('grants only conservative organization-read roles', () => {
+  it('grants only conservative organization-read roles and codifies the role matrix', () => {
     expect(ORGANIZATION_READ_ROLES).toEqual([
       OrganizationRole.ORGANIZATION_ADMINISTRATOR,
       OrganizationRole.PASTOR_CHURCH_LEADER,
@@ -57,6 +62,31 @@ describe('OrganizationAuthorizationService', () => {
       OrganizationRole.MEMBERSHIP_SECRETARY,
     );
     expect(ORGANIZATION_PERMISSION.READ).toBe('organization.read');
+    expect(ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE).toBe(
+      'organization.assignment.create',
+    );
+    expect(ORGANIZATION_ROLE_PERMISSIONS[OrganizationRole.ORGANIZATION_ADMINISTRATOR]).toEqual(
+      [
+        ORGANIZATION_PERMISSION.READ,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_UPDATE,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
+        ORGANIZATION_PERMISSION.ROLE_MANAGE,
+      ],
+    );
+    expect(
+      roleHasOrganizationPermission(
+        OrganizationRole.MEMBERSHIP_SECRETARY,
+        ORGANIZATION_PERMISSION.READ,
+      ),
+    ).toBe(false);
+    expect(
+      roleHasOrganizationPermission(
+        OrganizationRole.READ_ONLY_AUDITOR,
+        ORGANIZATION_PERMISSION.READ,
+      ),
+    ).toBe(true);
   });
 
   it('resolves context only from an active assigned organization and tenant', async () => {
@@ -69,6 +99,9 @@ describe('OrganizationAuthorizationService', () => {
       .mockResolvedValueOnce({
         role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
       });
+    transaction.mfaCredential.findUnique.mockResolvedValue({
+      enabledAt: new Date('2026-01-01T00:00:00Z'),
+    });
     transaction.organization.findFirst.mockResolvedValue({
       id: organizationId,
       tenantId,
@@ -80,7 +113,14 @@ describe('OrganizationAuthorizationService', () => {
       tenantId,
       organizationId,
       role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
-      permissions: [ORGANIZATION_PERMISSION.READ],
+      permissions: [
+        ORGANIZATION_PERMISSION.READ,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_UPDATE,
+        ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
+        ORGANIZATION_PERMISSION.ROLE_MANAGE,
+      ],
     });
     expect(prisma.withUserAccount).toHaveBeenCalledWith(
       accountId,
@@ -91,6 +131,19 @@ describe('OrganizationAuthorizationService', () => {
       accountId,
       expect.any(Function),
     );
+  });
+
+  it('denies privileged assignments without active MFA enrollment', async () => {
+    const { service, transaction } = createHarness();
+    transaction.organizationAssignment.findFirst.mockResolvedValue({
+      tenantId,
+      role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
+    });
+    transaction.mfaCredential.findUnique.mockResolvedValue({ enabledAt: null });
+
+    await expect(
+      service.resolveContext(accountId, organizationId),
+    ).rejects.toThrow('Privileged organization access requires MFA enrollment.');
   });
 
   it('denies users without a matching active read assignment', async () => {

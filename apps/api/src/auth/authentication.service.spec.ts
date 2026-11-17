@@ -77,7 +77,7 @@ function createService() {
 }
 
 describe('AuthenticationService', () => {
-  it('rate-limits and creates sessions only for verified accounts', async () => {
+  it('rate-limits and creates sessions for active accounts', async () => {
     const { audit, prisma, rateLimit, service, sessions } = createService();
     await expect(
       service.login(' Person@Example.Test ', 'a long password', '127.0.0.1'),
@@ -107,12 +107,26 @@ describe('AuthenticationService', () => {
       },
       data: { lastAuthenticatedAt: expect.any(Date) },
     });
+
     expect(audit.record).toHaveBeenCalledWith({
       eventType: 'authentication.login.succeeded',
       actorAccountId: account.id,
       targetType: 'user_account',
       targetId: account.id,
     });
+  });
+
+  it('rejects sign-in before email verification', async () => {
+    const { prisma, service, sessions } = createService();
+    vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
+      ...account,
+      emailVerifiedAt: null,
+    } as never);
+
+    await expect(
+      service.login(account.email, 'correct long password', '127.0.0.1'),
+    ).rejects.toThrow('Invalid email or password.');
+    expect(sessions.createSession).not.toHaveBeenCalled();
   });
 
   it('does not create an authenticated session before MFA is completed', async () => {
@@ -144,6 +158,24 @@ describe('AuthenticationService', () => {
     ).rejects.toThrow(UnauthorizedException);
     expect(sessions.createSession).not.toHaveBeenCalled();
 
+    vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
+      ...account,
+      emailVerifiedAt: null,
+    } as never);
+    vi.mocked(passwords.verifyAccountPassword).mockResolvedValue(true);
+    await expect(
+      service.login(account.email, 'correct long password', '127.0.0.1'),
+    ).rejects.toThrow('Invalid email or password.');
+
+    vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
+      ...account,
+      status: UserAccountStatus.SUSPENDED,
+    } as never);
+    vi.mocked(passwords.verifyAccountPassword).mockResolvedValue(true);
+    await expect(
+      service.login(account.email, 'correct long password', '127.0.0.1'),
+    ).rejects.toThrow('Invalid email or password.');
+
     vi.mocked(prisma.userAccount.findUnique).mockResolvedValue(null as never);
     vi.mocked(passwords.verifyAccountPassword).mockResolvedValue(false);
     await expect(
@@ -156,10 +188,20 @@ describe('AuthenticationService', () => {
     });
     expect(audit.record).toHaveBeenNthCalledWith(2, {
       eventType: 'authentication.login.failed',
+      targetType: 'user_account',
+      targetId: account.id,
+    });
+    expect(audit.record).toHaveBeenNthCalledWith(3, {
+      eventType: 'authentication.login.failed',
+      targetType: 'user_account',
+      targetId: account.id,
+    });
+    expect(audit.record).toHaveBeenNthCalledWith(4, {
+      eventType: 'authentication.login.failed',
       targetType: null,
       targetId: null,
     });
-    expect(rateLimit.recordLoginFailure).toHaveBeenCalledTimes(2);
+    expect(rateLimit.recordLoginFailure).toHaveBeenCalledTimes(4);
   });
 
   it('revokes the new session if updating the account fails', async () => {

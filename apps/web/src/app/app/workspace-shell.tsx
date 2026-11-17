@@ -171,6 +171,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
+  const [workspaceDataUnavailable, setWorkspaceDataUnavailable] = useState(false);
   const isCompact = useSyncExternalStore(
     subscribeToSidebarPreference,
     getSidebarPreference,
@@ -208,6 +209,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         if (sessionResponse.status === 401) {
           setAccountEmail(null);
           setOrganizationName(null);
+          setWorkspaceDataUnavailable(false);
           return;
         }
 
@@ -228,12 +230,13 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         ) {
           setAccountEmail((sessionAccount as Record<string, unknown>).email as string);
         } else {
-          setAccountEmail(null);
+          throw new Error("The signed-in account response was invalid.");
         }
 
         const activeOrganizationId = window.sessionStorage.getItem(ACTIVE_ORGANIZATION_KEY);
         if (!activeOrganizationId) {
           setOrganizationName(null);
+          setWorkspaceDataUnavailable(false);
           return;
         }
 
@@ -247,7 +250,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         );
 
         if (organizationsResponse.status === 401) {
+          window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
+          setAccountEmail(null);
           setOrganizationName(null);
+          setWorkspaceDataUnavailable(false);
           return;
         }
 
@@ -257,8 +263,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
         const organizationsPayload: unknown = await organizationsResponse.json();
         if (!Array.isArray(organizationsPayload)) {
-          setOrganizationName(null);
-          return;
+          throw new Error("The organization response was invalid.");
         }
 
         const currentOrganization = organizationsPayload.find(
@@ -277,10 +282,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           setOrganizationName((currentOrganization as Record<string, unknown>).name as string);
         } else {
           setOrganizationName(null);
+          window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
         }
+        setWorkspaceDataUnavailable(false);
       } catch {
-        setAccountEmail(null);
-        setOrganizationName(null);
+        if (!controller.signal.aborted) {
+          setWorkspaceDataUnavailable(true);
+          setOrganizationName(null);
+        }
       }
     }
 
@@ -373,9 +382,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       >
         <NavigationIcon name={section.icon} />
         <span>{section.label}</span>
-        {section.slug === "requests" ? (
-          <span className="workspace-nav-count">4</span>
-        ) : null}
       </Link>
     );
   };
@@ -389,8 +395,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       </a>
       <aside
         aria-label="Workspace navigation"
+        aria-modal={isMenuOpen ? true : undefined}
         className={`workspace-sidebar${isMenuOpen ? " workspace-sidebar-open" : ""}`}
         id="workspace-sidebar"
+        role={isMenuOpen ? "dialog" : undefined}
         ref={sidebarRef}
       >
         <div className="workspace-brand">
@@ -620,6 +628,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="workspace-content" id="workspace-main">
+          {workspaceDataUnavailable ? (
+            <p className="workspace-connection-warning" role="status">
+              Live account or organization data could not be loaded. Sample
+              labels are preview-only, and no changes have been saved.
+            </p>
+          ) : null}
           <div className="workspace-preview-notice" role="note">
             <span aria-hidden="true" className="workspace-notice-icon">
               i
@@ -660,7 +674,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <button
           aria-label="Close navigation menu"
           className="workspace-menu-backdrop"
-          onClick={() => setIsMenuOpen(false)}
+          onClick={closeMobileMenu}
           type="button"
         />
       ) : null}

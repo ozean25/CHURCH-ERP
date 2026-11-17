@@ -57,7 +57,7 @@ function TransferStatus({ status }: { status: string }) {
 function TransferTable({ result }: { result: MembershipTransferList }) {
   if (result.items.length === 0) {
     return (
-      <div className="workspace-empty-panel">
+      <div className="workspace-empty-panel" role="status">
         <h3>No transfers found</h3>
         <p>Transfers for this organization will appear here.</p>
       </div>
@@ -200,7 +200,11 @@ export function MembershipTransfersScreen() {
           </div>
           <TransferTable result={result} />
           {result.total > PAGE_SIZE ? (
-            <div className="workspace-list-toolbar" aria-label="Pagination">
+            <div
+              aria-label="Membership transfer pagination"
+              className="workspace-list-toolbar"
+              role="group"
+            >
               <span>
                 Page {page} of {Math.max(1, Math.ceil(result.total / PAGE_SIZE))}
               </span>

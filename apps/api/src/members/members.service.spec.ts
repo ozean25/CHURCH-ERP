@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { MembershipStatus, OrganizationRole, Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
@@ -60,6 +64,17 @@ function authorizeStaff(
 }
 
 describe('MembersService', () => {
+  it('rejects non-positive directory pagination values', async () => {
+    const { service } = createHarness();
+
+    await expect(
+      service.listMembers(staffContext, { page: 0, pageSize: 10 }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.listMembers(staffContext, { page: 1, pageSize: 0 }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('returns a bounded, organization-scoped directory without private fields', async () => {
     const { service, transaction } = createHarness();
     authorizeStaff(transaction);

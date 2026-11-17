@@ -93,7 +93,7 @@ export function AccountProfileScreen() {
           <p className="workspace-eyebrow">ACCOUNT</p>
           <h1>My profile</h1>
           <p className="workspace-page-description">
-            Verified details for your signed-in account.
+            Account details and verification status for your signed-in account.
           </p>
         </div>
         <Link className="workspace-primary-button" href="/login">
@@ -119,7 +119,9 @@ export function AccountProfileScreen() {
               <h2>{session.email}</h2>
               <p>Signed-in account</p>
             </div>
-            <span className="workspace-status">Verified</span>
+            <span className="workspace-status">
+              {session.emailVerified ? "Verified" : "Unverified"}
+            </span>
           </div>
           <dl className="workspace-settings-list">
             <div>
@@ -128,7 +130,7 @@ export function AccountProfileScreen() {
             </div>
             <div>
               <dt>Email verification</dt>
-              <dd>Verified</dd>
+              <dd>{session.emailVerified ? "Verified" : "Unverified"}</dd>
             </div>
           </dl>
           <div className="workspace-inline-notice">

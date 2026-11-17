@@ -68,6 +68,17 @@ function createHarness() {
 }
 
 describe('MembershipTransfersService', () => {
+  it('rejects non-positive transfer pagination values', async () => {
+    const { service } = createHarness();
+
+    await expect(
+      service.listTransfers(secretaryContext, { page: 0, pageSize: 10 }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.listTransfers(secretaryContext, { page: 1, pageSize: 0 }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('requires recorded member authorization for secretary-initiated transfers', async () => {
     const { service, transaction } = createHarness();
     transaction.organization.findFirst
