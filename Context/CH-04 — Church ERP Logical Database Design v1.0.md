@@ -1024,6 +1024,30 @@ Member records (migrations `20261130160000_member_records` and
   audited. Self-service request submission is recorded in the audit trail, not
   in membership history.
 
+Attendance (migration `20261130190000_attendance`; DEC-091–DEC-094):
+
+- `attendance_sessions` holds a named gathering at an instant with its
+  headcount total and visitor count (counts ≥ 0, visitors ≤ total). The same
+  gathering name (case-insensitive) cannot be recorded twice at the same time
+  in an organization.
+- `attendance_records` holds which members attended, one row per member per
+  session; the composite foreign key keeps the member in the session's
+  organization, and only `ACTIVE` or `INACTIVE` members may be marked.
+- `attendance_history` is append-only: corrections need a reason and a
+  non-empty object of changes; member changes store counts only (`added`,
+  `removed`, removals need a reason), never member identities.
+- `app_current_organization_role()` (definer, no arguments) returns the
+  caller's role in the transaction's organization, counting Administrator and
+  Pastor roles only with MFA. Totals and history are readable by
+  Administrators, Pastors, Secretaries and Auditors; records only by Pastors
+  and Secretaries. Sessions are recorded and corrected by Administrators,
+  Pastors and Secretaries; members are marked and unmarked by Pastors and
+  Secretaries only. Writes need the `app.attendance_action` purpose flag.
+- Triggers keep `headcount_total ≥ visitor_count + members marked`, counting
+  through a definer function so that rows hidden from the caller (an
+  Administrator cannot see records) are still counted. Changes to one session
+  are serialized with a transaction-scoped advisory lock.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
