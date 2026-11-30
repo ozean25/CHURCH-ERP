@@ -36,6 +36,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # gitleaks scans every commit in the pushed range (before..after);
+          # a shallow clone lacks them and makes gitleaks exit with an error.
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -109,16 +113,23 @@ jobs:
         shell: bash
         run: |
           DATABASE_URL="$DIRECT_DATABASE_URL" npm run db:migrate:deploy
-          DATABASE_URL="${DIRECT_DATABASE_URL/church_erp/church_erp_test}" \
-            npm run db:migrate:deploy
+          # Migrator URL for the test database (a string substitution on
+          # DIRECT_DATABASE_URL would rewrite the user name instead).
+          DATABASE_URL="$TENANT_ISOLATION_SETUP_DATABASE_URL" npm run db:migrate:deploy
 
       - name: Validate Prisma schema
         run: npm run prisma:validate
 
-      - name: Run API unit and PostgreSQL tenant-isolation tests
-        run: |
-          npm run test --workspace @church-erp/api
-          npm run test:api:integration
+      - name: Run API unit tests
+        # The PostgreSQL suites skip without these URLs. Clear them here so they
+        # run only once, in the integration step below, as in validate-local.ps1.
+        env:
+          TENANT_ISOLATION_TEST_DATABASE_URL: ''
+          TENANT_ISOLATION_SETUP_DATABASE_URL: ''
+        run: npm run test --workspace @church-erp/api
+
+      - name: Run API PostgreSQL integration tests
+        run: npm run test:api:integration
 
       - name: Lint, typecheck, and build API
         run: |
