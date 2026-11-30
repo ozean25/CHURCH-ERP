@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { BREACHED_PASSWORD_MESSAGE, PasswordHint, PASSWORD_MIN_LENGTH } from "@/components/password-hint";
 import { PasswordInput } from "@/components/password-input";
 import { signInPath } from "../auth-navigation";
 import {
+  accountErrorCode,
   accountErrorStatus,
+  changePassword,
   completeMfaEnrollment,
   formatSessionExpiry,
   requestEmailChange,
@@ -137,6 +140,140 @@ function EmailSection({ session }: { session: AccountSession }) {
         </form>
       ) : null}
       <NoticeLine id="security-email-notice" notice={notice} />
+    </section>
+  );
+}
+
+/* Password -------------------------------------------------------------- */
+
+function PasswordSection({ session }: { session: AccountSession }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+
+  function close() {
+    setIsOpen(false);
+    setCurrent("");
+    setNext("");
+    setConfirmation("");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setNotice(null);
+    if (Array.from(next).length < PASSWORD_MIN_LENGTH) {
+      setNotice({ tone: "error", text: `Use at least ${PASSWORD_MIN_LENGTH} characters for the new password.` });
+      return;
+    }
+    if (next !== confirmation) {
+      setNotice({ tone: "error", text: "The new passwords do not match." });
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const { otherSessionsSignedOut } = await changePassword(session.csrfToken, current, next);
+      close();
+      setNotice({
+        tone: "success",
+        text:
+          otherSessionsSignedOut > 0
+            ? `Your password has been changed. ${otherSessionsSignedOut === 1 ? "Your other signed-in device was" : `Your ${otherSessionsSignedOut} other signed-in devices were`} signed out.`
+            : "Your password has been changed.",
+      });
+    } catch (error) {
+      const status = accountErrorStatus(error);
+      const code = accountErrorCode(error);
+      setNotice({
+        tone: "error",
+        text:
+          code === "PASSWORD_BREACHED"
+            ? BREACHED_PASSWORD_MESSAGE
+            : code === "PASSWORD_UNCHANGED"
+              ? "Choose a password different from your current one."
+              : status === 401
+                ? "The current password is not correct."
+                : status === 409
+                  ? "Your password was changed elsewhere. Sign in again and retry."
+                  : commonError(status, "We could not change your password. Please try again later."),
+      });
+      setCurrent("");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="security-password-title" className="workspace-panel workspace-security-section">
+      <div className="workspace-panel-heading">
+        <div>
+          <h2 id="security-password-title">Password</h2>
+          <p>Changing your password signs out your other devices. This one stays signed in.</p>
+        </div>
+        {!isOpen ? (
+          <button className="workspace-select-button" onClick={() => { setIsOpen(true); setNotice(null); }} type="button">
+            Change password
+          </button>
+        ) : null}
+      </div>
+      {isOpen ? (
+        <form className="workflow-form" onSubmit={submit}>
+          {/* Lets password managers attach the new password to this account. */}
+          <input autoComplete="username" hidden readOnly type="email" value={session.email} />
+          <div className="workflow-fields-grid">
+            <div className="workflow-field">
+              <label htmlFor="security-current-password">Current password</label>
+              <PasswordInput
+                autoComplete="current-password"
+                disabled={isSaving}
+                id="security-current-password"
+                maxLength={256}
+                onChange={(event) => setCurrent(event.target.value)}
+                required
+                value={current}
+              />
+            </div>
+            <div className="workflow-field">
+              <label htmlFor="security-new-password">New password</label>
+              <PasswordInput
+                aria-describedby="security-new-password-hint"
+                autoComplete="new-password"
+                disabled={isSaving}
+                id="security-new-password"
+                maxLength={256}
+                minLength={PASSWORD_MIN_LENGTH}
+                onChange={(event) => setNext(event.target.value)}
+                required
+                value={next}
+              />
+              <PasswordHint id="security-new-password-hint" value={next} />
+            </div>
+            <div className="workflow-field">
+              <label htmlFor="security-confirm-password">Confirm new password</label>
+              <PasswordInput
+                autoComplete="new-password"
+                disabled={isSaving}
+                id="security-confirm-password"
+                maxLength={256}
+                onChange={(event) => setConfirmation(event.target.value)}
+                required
+                value={confirmation}
+              />
+            </div>
+          </div>
+          <div className="workflow-form-footer">
+            <button className="workspace-select-button" disabled={isSaving} onClick={close} type="button">
+              Cancel
+            </button>
+            <button className="workspace-primary-button" disabled={isSaving} type="submit">
+              {isSaving ? "Changing…" : "Change password"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <NoticeLine id="security-password-notice" notice={notice} />
     </section>
   );
 }
@@ -365,6 +502,7 @@ export function AccountSecurityScreen() {
       {session ? (
         <div className="workspace-security-sections">
           <EmailSection session={session} />
+          <PasswordSection session={session} />
           <TwoStepSection session={session} />
           <SessionSection session={session} />
         </div>

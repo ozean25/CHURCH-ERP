@@ -21,6 +21,8 @@ import { CsrfService } from './csrf.service';
 import { EmailChangeService } from './email-change.service';
 import { CompleteEmailChangeDto, RequestEmailChangeDto } from './email-change.dto';
 import { LoginDto } from './login.dto';
+import { ChangePasswordDto } from './password-change.dto';
+import { PasswordChangeService } from './password-change.service';
 import {
   CompleteMfaEnrollmentDto,
   CompleteMfaLoginDto,
@@ -61,6 +63,7 @@ export class AuthController {
     private readonly mfa: MfaService,
     private readonly passwordRecovery: PasswordRecoveryService,
     private readonly emailChange: EmailChangeService,
+    private readonly passwordChange: PasswordChangeService,
     private readonly csrf: CsrfService,
     private readonly config: ConfigService,
   ) {}
@@ -132,6 +135,27 @@ export class AuthController {
     return {
       message:
         'Your password has been updated and every active session has been signed out.',
+    };
+  }
+
+  @Post('password/change')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async changePassword(
+    @Body() body: ChangePasswordDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const session = request.authenticatedSession!;
+    const result = await this.passwordChange.changePassword(
+      session.userAccountId,
+      session.id,
+      body.currentPassword,
+      body.newPassword,
+      this.getNetworkAddress(request),
+    );
+    return {
+      message: 'Your password has been changed.',
+      ...result,
     };
   }
 

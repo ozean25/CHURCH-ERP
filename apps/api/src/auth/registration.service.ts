@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
+import { PasswordBreachService } from './password-breach.service';
 import { PasswordService } from './password.service';
 import { VerificationEmailService } from './verification-email.service';
 
@@ -32,6 +33,7 @@ export class RegistrationService {
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
     private readonly email: VerificationEmailService,
+    private readonly breaches: PasswordBreachService,
   ) {}
 
   async register(
@@ -48,6 +50,8 @@ export class RegistrationService {
       ],
       RATE_LIMIT_WINDOW_SECONDS,
     );
+    // DEC-098: refused before anything is stored.
+    await this.breaches.assertNotBreached(password);
 
     await this.prisma.$executeRaw`
       WITH stale AS (

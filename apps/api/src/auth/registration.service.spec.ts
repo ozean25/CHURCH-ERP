@@ -55,18 +55,21 @@ function createService() {
     record: vi.fn().mockResolvedValue(undefined),
   } as unknown as AuditService;
 
+  const breaches = { assertNotBreached: vi.fn().mockResolvedValue(undefined) };
   return {
     audit,
     emailService,
     passwords,
     prisma,
     rateLimit,
+    breaches,
     service: new RegistrationService(
       prisma,
       rateLimit,
       passwords,
       audit,
       emailService,
+      breaches as never,
     ),
     transaction,
   };
@@ -80,12 +83,15 @@ describe('RegistrationService', () => {
       rateLimit,
       service,
       transaction,
+      breaches,
     } = createService();
     await service.register(
       ' Person@Example.Test ',
       'a long secure test password',
       '127.0.0.1',
     );
+    // DEC-098: checked before anything is stored.
+    expect(breaches.assertNotBreached).toHaveBeenCalledWith('a long secure test password');
 
     expect(rateLimit.assertAllowed).toHaveBeenCalledWith(
       'registration',

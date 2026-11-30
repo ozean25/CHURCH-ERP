@@ -32,6 +32,7 @@ function createService() {
           Promise.resolve(
             args.where.id
               ? {
+                  email: 'old@example.test',
                   passwordHash: '$argon2id$existing',
                   status: UserAccountStatus.ACTIVE,
                   emailVerifiedAt: new Date(),
@@ -82,18 +83,21 @@ function createService() {
     sendEmailChangeVerification: vi.fn().mockResolvedValue(undefined),
   } as unknown as VerificationEmailService;
 
+  const notifications = { notify: vi.fn().mockResolvedValue(undefined) };
   return {
     audit,
     email,
     passwords,
     prisma,
     rateLimit,
+    notifications,
     service: new EmailChangeService(
       prisma,
       rateLimit,
       passwords,
       audit,
       email,
+      notifications as never,
     ),
     transaction,
   };
@@ -193,8 +197,14 @@ describe('EmailChangeService', () => {
   });
 
   it('updates the address, invalidates links and sessions, and audits atomically', async () => {
-    const { audit, rateLimit, service, transaction } = createService();
+    const { audit, notifications, rateLimit, service, transaction } = createService();
     await service.completeChange(token, '127.0.0.1');
+    // DEC-099: the previous address is told of the change.
+    expect(notifications.notify).toHaveBeenCalledWith(
+      'old@example.test',
+      'email-changed',
+      expect.stringContaining('@'),
+    );
 
     expect(rateLimit.assertAllowed).toHaveBeenCalledWith(
       'email-change-complete',

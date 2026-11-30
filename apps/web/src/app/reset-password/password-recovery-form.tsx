@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BREACHED_PASSWORD_MESSAGE, PasswordHint } from "@/components/password-hint";
 import { PasswordInput } from "@/components/password-input";
 import { FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -57,6 +58,16 @@ export function PasswordRecoveryForm() {
         setMessage(
           "Your password has been updated and every active session has been signed out. Sign in with your new password.",
         );
+        setPassword("");
+        setConfirmation("");
+      } else if (
+        response.status === 400 &&
+        ((await response.clone().json().catch(() => null)) as { code?: string } | null)?.code ===
+          "PASSWORD_BREACHED"
+      ) {
+        // The link is still valid: let them choose another password.
+        setHasError(true);
+        setMessage(BREACHED_PASSWORD_MESSAGE);
         setPassword("");
         setConfirmation("");
       } else if (response.status === 400) {
@@ -122,6 +133,7 @@ export function PasswordRecoveryForm() {
                 <label htmlFor="recovery-password">New password</label>
                 <PasswordInput
                   autoComplete="new-password"
+                  aria-describedby="recovery-password-hint"
                   id="recovery-password"
                   maxLength={256}
                   minLength={15}
@@ -129,6 +141,7 @@ export function PasswordRecoveryForm() {
                   required
                   value={password}
                 />
+                <PasswordHint id="recovery-password-hint" value={password} />
                 <label htmlFor="recovery-password-confirmation">
                   Confirm new password
                 </label>

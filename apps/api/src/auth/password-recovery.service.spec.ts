@@ -20,6 +20,7 @@ function createService() {
     },
     userAccount: {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findUnique: vi.fn().mockResolvedValue({ email: 'person@example.test' }),
     },
     userSession: {
       updateMany: vi.fn().mockResolvedValue({ count: 2 }),
@@ -65,18 +66,24 @@ function createService() {
     sendPasswordRecovery: vi.fn().mockResolvedValue(undefined),
   } as unknown as VerificationEmailService;
 
+  const breaches = { assertNotBreached: vi.fn().mockResolvedValue(undefined) };
+  const notifications = { notify: vi.fn().mockResolvedValue(undefined) };
   return {
     audit,
     email,
     passwords,
     prisma,
     rateLimit,
+    breaches,
+    notifications,
     service: new PasswordRecoveryService(
       prisma,
       rateLimit,
       passwords,
       audit,
       email,
+      breaches as never,
+      notifications as never,
     ),
     transaction,
   };
@@ -148,13 +155,16 @@ describe('PasswordRecoveryService', () => {
   });
 
   it('atomically changes the password, revokes sessions, and records the event', async () => {
-    const { audit, passwords, rateLimit, service, transaction } =
+    const { audit, breaches, notifications, passwords, rateLimit, service, transaction } =
       createService();
     await service.completeRecovery(
       recoveryToken,
       'a newly chosen secure password',
       '127.0.0.1',
     );
+    // DEC-098 and DEC-099.
+    expect(breaches.assertNotBreached).toHaveBeenCalledWith('a newly chosen secure password');
+    expect(notifications.notify).toHaveBeenCalledWith('person@example.test', 'password-reset');
 
     const tokenHash = createHash('sha256').update(recoveryToken).digest('hex');
     expect(rateLimit.assertAllowed).toHaveBeenCalledWith(

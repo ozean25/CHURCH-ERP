@@ -81,4 +81,49 @@ test.describe("account security", () => {
     await expect(section).toContainText("On. Signing in needs your password and a code");
     await expect(section.getByRole("button", { name: "Turn on two-step verification" })).toHaveCount(0);
   });
+
+  test("changes the password and says how many other devices were signed out", async ({ page }) => {
+    const api = await openSecurity(page, {
+      "POST /api/v1/auth/password/change": { status: 200, body: { message: "ok", otherSessionsSignedOut: 2 } },
+    });
+    await main(page).getByRole("button", { name: "Change password" }).click();
+    await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+    const next = page.getByLabel("New password", { exact: true });
+    await next.fill("short");
+    await expect(main(page).getByText("At least 15 characters (5 so far)")).toBeVisible();
+    await next.fill("a brand new long password");
+    await expect(main(page).getByText("Long enough.")).toBeVisible();
+    await page.getByLabel("Confirm new password").fill("a brand new long password");
+    await main(page).getByRole("button", { name: "Change password" }).click();
+    await expect(main(page).getByRole("status")).toHaveText(
+      "Your password has been changed. Your 2 other signed-in devices were signed out.",
+    );
+    expect(api.requests.find(({ key }) => key.endsWith("password/change"))?.body).toEqual({
+      currentPassword: "the current long password",
+      newPassword: "a brand new long password",
+    });
+  });
+
+  test("refuses a breached new password with an explanation", async ({ page }) => {
+    await openSecurity(page, {
+      "POST /api/v1/auth/password/change": { status: 400, body: { statusCode: 400, code: "PASSWORD_BREACHED" } },
+    });
+    await main(page).getByRole("button", { name: "Change password" }).click();
+    await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+    await page.getByLabel("New password", { exact: true }).fill("password1234567890");
+    await page.getByLabel("Confirm new password").fill("password1234567890");
+    await main(page).getByRole("button", { name: "Change password" }).click();
+    await expect(main(page).getByRole("alert")).toContainText("appeared in a data breach");
+  });
+
+  test("checks that the new passwords match before sending", async ({ page }) => {
+    const api = await openSecurity(page);
+    await main(page).getByRole("button", { name: "Change password" }).click();
+    await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+    await page.getByLabel("New password", { exact: true }).fill("a brand new long password");
+    await page.getByLabel("Confirm new password").fill("a different long password");
+    await main(page).getByRole("button", { name: "Change password" }).click();
+    await expect(main(page).getByRole("alert")).toHaveText("The new passwords do not match.");
+    expect(api.calls.some((key) => key.endsWith("password/change"))).toBe(false);
+  });
 });
