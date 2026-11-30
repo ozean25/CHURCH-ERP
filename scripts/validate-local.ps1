@@ -145,6 +145,9 @@ try {
     Write-Output 'Running web browser tests (requires: npx --workspace @church-erp/web playwright install chromium).'
     Invoke-ProjectCheck -Arguments @('run', 'test:e2e:web')
 
+    Write-Output 'Running real-API browser tests against the test database (ports 4000 and 3101 must be free; stop any development API first).'
+    Invoke-ProjectCheck -Arguments @('run', 'test:e2e:web:api')
+
     Write-Output 'Starting the API and probing its health endpoint.'
     Invoke-ApiHealthCheck
 

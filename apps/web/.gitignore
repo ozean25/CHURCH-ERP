@@ -13,7 +13,9 @@
 # testing
 /coverage
 /test-results/
+/test-results-api/
 /playwright-report/
+/playwright-report-api/
 /blob-report/
 
 # next.js

@@ -270,9 +270,19 @@ npm run build:web
 npm run test:e2e:web
 ```
 
-The current browser specs stub the API at the network layer, so they verify UI
-behaviour for given server responses; API authorization is verified by the API
-unit and PostgreSQL integration suites.
+`npm run test:e2e:web` stubs the API at the network layer, so it verifies UI
+behaviour for given server responses.
+
+`npm run test:e2e:web:api` is the real end-to-end suite: browser, web app, API
+and the PostgreSQL `*_test` database, with nothing stubbed. It needs
+`npm run build:api` and `npm run build:web` first, the
+`TENANT_ISOLATION_TEST_DATABASE_URL` and `TENANT_ISOLATION_SETUP_DATABASE_URL`
+variables (as for the integration tests), and free ports 4000 and 3101; it
+refuses to reuse a running development API. Each run seeds its own accounts
+and organizations through the migration role, generates throwaway MFA, CSRF
+and rate-limit secrets for the API it starts, signs in through the real login
+screen (including TOTP for the administrator), and removes its data afterwards.
+`.\scriptsalidate-local.ps1` runs both suites.
 
 The PostgreSQL integration suite requires a dedicated `*_test` database with
 the migrations applied. `.\scripts\validate-local.ps1` configures the

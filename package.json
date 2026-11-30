@@ -12,6 +12,7 @@
     "lint:web": "npm run lint --workspace @church-erp/web",
     "typecheck:web": "npm run typecheck --workspace @church-erp/web",
     "test:e2e:web": "npm run test:e2e --workspace @church-erp/web",
+    "test:e2e:web:api": "npm run test:e2e:api --workspace @church-erp/web",
     "dev:api": "npm run dev --workspace @church-erp/api",
     "build:api": "npm run build --workspace @church-erp/api",
     "lint:api": "npm run lint --workspace @church-erp/api",

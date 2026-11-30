@@ -1,0 +1,188 @@
+import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import * as argon2 from "argon2";
+import { E2E_ADMIN_TOTP_SECRET, E2E_PASSWORD } from "./constants";
+
+/**
+ * Seeded data for one real-API run. Everything is created through the
+ * migration role on the *_test database and removed in global teardown.
+ */
+export type E2EFixture = {
+  runId: string;
+  tenantId: string;
+  otherTenantId: string;
+  organizationId: string;
+  organizationName: string;
+  otherOrganizationId: string;
+  accounts: {
+    admin: { id: string; email: string };
+    secretary: { id: string; email: string };
+    newcomer: { id: string; email: string };
+  };
+};
+
+export const FIXTURE_ENV = "E2E_REAL_API_FIXTURE";
+
+export function readFixture(): E2EFixture {
+  const value = process.env[FIXTURE_ENV];
+  if (!value) throw new Error("The real-API fixture was not seeded.");
+  return JSON.parse(value) as E2EFixture;
+}
+
+export async function connectSetupClient(): Promise<PrismaClient> {
+  const url = process.env.TENANT_ISOLATION_SETUP_DATABASE_URL;
+  if (!url) throw new Error("TENANT_ISOLATION_SETUP_DATABASE_URL is required.");
+  const client = new PrismaClient({ datasources: { db: { url } } });
+  await client.$connect();
+  const [database] = await client.$queryRaw<Array<{ name: string }>>`
+    SELECT current_database() AS name
+  `;
+  if (!database?.name.toLowerCase().endsWith("_test")) {
+    await client.$disconnect();
+    throw new Error("Real-API browser tests may only seed a *_test database.");
+  }
+  return client;
+}
+
+/** Same format and associated data as MfaService.encryptSecret (v1, AES-256-GCM). */
+function encryptTotpSecret(secret: string, userAccountId: string, encodedKey: string): string {
+  const key = Buffer.from(encodedKey, "base64url");
+  if (key.length !== 32) throw new Error("E2E MFA key must be 32 bytes.");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(`church-erp:mfa:v1:${userAccountId}`, "utf8"));
+  const ciphertext = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  return [
+    "v1",
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    ciphertext.toString("base64url"),
+  ].join(".");
+}
+
+async function asOperator<T>(
+  client: PrismaClient,
+  operation: (transaction: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0]) => Promise<T>,
+): Promise<T> {
+  return client.$transaction(async (transaction) => {
+    await transaction.$queryRaw`SELECT set_config('app.assignment_admin', 'true', true)`;
+    return operation(transaction);
+  });
+}
+
+export async function seed(client: PrismaClient): Promise<E2EFixture> {
+  const runId = randomUUID().slice(0, 8);
+  const account = (label: string) => ({
+    id: randomUUID(),
+    email: `e2e-${label}-${runId}@example.test`,
+  });
+  const fixture: E2EFixture = {
+    runId,
+    tenantId: randomUUID(),
+    otherTenantId: randomUUID(),
+    organizationId: randomUUID(),
+    organizationName: `E2E Grace Chapel ${runId}`,
+    otherOrganizationId: randomUUID(),
+    accounts: {
+      admin: account("admin"),
+      secretary: account("secretary"),
+      newcomer: account("newcomer"),
+    },
+  };
+  const mfaKey = process.env.E2E_MFA_ENCRYPTION_KEY;
+  if (!mfaKey) throw new Error("E2E_MFA_ENCRYPTION_KEY is required.");
+
+  const passwordHash = await argon2.hash(E2E_PASSWORD, {
+    type: argon2.argon2id,
+    memoryCost: 65_536,
+    timeCost: 3,
+    parallelism: 1,
+    hashLength: 32,
+  });
+
+  await asOperator(client, async (transaction) => {
+    await transaction.tenant.createMany({
+      data: [
+        { id: fixture.tenantId, name: `E2E Fellowship ${runId}`, status: "ACTIVE" },
+        { id: fixture.otherTenantId, name: `E2E Other ${runId}`, status: "ACTIVE" },
+      ],
+    });
+    await transaction.organization.createMany({
+      data: [
+        {
+          id: fixture.organizationId,
+          tenantId: fixture.tenantId,
+          name: fixture.organizationName,
+          type: "CHURCH",
+          status: "ACTIVE",
+          timezone: "Africa/Lusaka",
+        },
+        {
+          id: fixture.otherOrganizationId,
+          tenantId: fixture.otherTenantId,
+          name: `E2E Other Church ${runId}`,
+          type: "CHURCH",
+          status: "ACTIVE",
+        },
+      ],
+    });
+    await transaction.userAccount.createMany({
+      data: Object.values(fixture.accounts).map(({ id, email }) => ({
+        id,
+        email,
+        passwordHash,
+        status: "ACTIVE" as const,
+        emailVerifiedAt: new Date(),
+      })),
+    });
+    await transaction.mfaCredential.create({
+      data: {
+        userAccountId: fixture.accounts.admin.id,
+        encryptedSecret: encryptTotpSecret(E2E_ADMIN_TOTP_SECRET, fixture.accounts.admin.id, mfaKey),
+        enabledAt: new Date(),
+      },
+    });
+    await transaction.organizationAssignment.createMany({
+      data: [
+        {
+          userAccountId: fixture.accounts.admin.id,
+          organizationId: fixture.organizationId,
+          tenantId: fixture.tenantId,
+          role: "ORGANIZATION_ADMINISTRATOR",
+        },
+        {
+          userAccountId: fixture.accounts.secretary.id,
+          organizationId: fixture.organizationId,
+          tenantId: fixture.tenantId,
+          role: "MEMBERSHIP_SECRETARY",
+        },
+      ],
+    });
+  });
+  return fixture;
+}
+
+export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promise<void> {
+  const accountIds = Object.values(fixture.accounts).map(({ id }) => id);
+  const organizationIds = [fixture.organizationId, fixture.otherOrganizationId];
+  await asOperator(client, async (transaction) => {
+    await transaction.auditEvent.deleteMany({
+      where: {
+        OR: [
+          { organizationId: { in: organizationIds } },
+          { actorAccountId: { in: accountIds } },
+          { targetId: { in: accountIds } },
+        ],
+      },
+    });
+    await transaction.organizationAssignment.deleteMany({
+      where: { organizationId: { in: organizationIds } },
+    });
+    // Sessions, MFA credentials and challenges cascade with the account.
+    await transaction.userAccount.deleteMany({ where: { id: { in: accountIds } } });
+    await transaction.organization.deleteMany({ where: { id: { in: organizationIds } } });
+    await transaction.tenant.deleteMany({
+      where: { id: { in: [fixture.tenantId, fixture.otherTenantId] } },
+    });
+  });
+}
