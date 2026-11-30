@@ -30,8 +30,10 @@ import { PasswordChangeService } from './password-change.service';
 import {
   CompleteMfaEnrollmentDto,
   CompleteMfaLoginDto,
+  ManageMfaDto,
   StartMfaEnrollmentDto,
 } from './mfa.dto';
+import { MfaManagementService } from './mfa-management.service';
 import { MfaService } from './mfa.service';
 import {
   CompletePasswordRecoveryDto,
@@ -69,6 +71,7 @@ export class AuthController {
     private readonly emailChange: EmailChangeService,
     private readonly passwordChange: PasswordChangeService,
     private readonly accountSessions: AccountSessionsService,
+    private readonly mfaManagement: MfaManagementService,
     private readonly csrf: CsrfService,
     private readonly config: ConfigService,
   ) {}
@@ -284,7 +287,40 @@ export class AuthController {
       this.getNetworkAddress(request),
     );
     this.clearSessionCookies(response);
+    await this.mfaManagement.notifyEnabled(request.authenticatedSession!.userAccountId);
     return result;
+  }
+
+  @Post('mfa/recovery-codes/regenerate')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async regenerateRecoveryCodes(
+    @Body() body: ManageMfaDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.mfaManagement.regenerateRecoveryCodes(
+      request.authenticatedSession!.userAccountId,
+      body.currentPassword,
+      body.code.replace(/\s+/g, ''),
+      this.getNetworkAddress(request),
+    );
+  }
+
+  @Post('mfa/disable')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async disableMfa(
+    @Body() body: ManageMfaDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<void> {
+    const session = request.authenticatedSession!;
+    await this.mfaManagement.disable(
+      session.userAccountId,
+      session.id,
+      body.currentPassword,
+      body.code.replace(/\s+/g, ''),
+      this.getNetworkAddress(request),
+    );
   }
 
   @Get('session')

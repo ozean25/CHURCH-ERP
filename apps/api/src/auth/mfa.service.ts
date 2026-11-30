@@ -533,6 +533,59 @@ export class MfaService {
     };
   }
 
+  /**
+   * Verifies and consumes a second factor for an account management action,
+   * inside the caller's transaction (which must hold the account lock): a
+   * current authenticator code (never a reused time step), or, when allowed,
+   * an unused recovery code. Returns null if MFA is not on.
+   */
+  async consumeSecondFactor(
+    transaction: Prisma.TransactionClient,
+    userAccountId: string,
+    code: string,
+    now: Date,
+    options: { allowRecoveryCode: boolean },
+  ): Promise<{ enabled: boolean; factor: 'totp' | 'recovery' | null }> {
+    const credential = await transaction.mfaCredential.findUnique({
+      where: { userAccountId },
+      select: { id: true, encryptedSecret: true, enabledAt: true, lastAcceptedTotpStep: true },
+    });
+    if (!credential?.enabledAt) {
+      return { enabled: false, factor: null };
+    }
+    const secret = this.decryptSecret(credential.encryptedSecret, userAccountId);
+    const matchedStep = verifyTotpCode(secret, code, now, credential.lastAcceptedTotpStep);
+    if (matchedStep !== null) {
+      const updated = await transaction.mfaCredential.updateMany({
+        where: {
+          id: credential.id,
+          OR: [{ lastAcceptedTotpStep: null }, { lastAcceptedTotpStep: { lt: matchedStep } }],
+        },
+        data: { lastAcceptedTotpStep: matchedStep },
+      });
+      return { enabled: true, factor: updated.count === 1 ? 'totp' : null };
+    }
+    const normalized = options.allowRecoveryCode ? normalizeRecoveryCode(code) : null;
+    if (normalized) {
+      const used = await transaction.mfaRecoveryCode.updateMany({
+        where: { userAccountId, codeHash: hash(normalized), consumedAt: null },
+        data: { consumedAt: now },
+      });
+      if (used.count === 1) return { enabled: true, factor: 'recovery' };
+    }
+    return { enabled: true, factor: null };
+  }
+
+  /** Fresh one-time recovery codes and their stored digests. */
+  createRecoveryCodeSet(): { codes: string[]; digests: string[] } {
+    const codes = createRecoveryCodes();
+    return { codes, digests: codes.map((code) => hash(normalizeRecoveryCode(code)!)) };
+  }
+
+  async lockAccountFor(transaction: Prisma.TransactionClient, userAccountId: string): Promise<void> {
+    await this.lockAccount(transaction, userAccountId);
+  }
+
   private encryptSecret(secret: string, userAccountId: string): string {
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.getEncryptionKey(), iv);

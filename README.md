@@ -160,6 +160,17 @@ codes in 15 minutes across all sign-in attempts (DEC-096). Password recovery and
 email changes invalidate pending MFA login challenges; password recovery does
 not disable MFA. The API provides MFA enrollment and login endpoints under
 `/api/v1/auth/mfa/` and `/api/v1/auth/login/mfa`.
+Once on, `POST /api/v1/auth/mfa/recovery-codes/regenerate` replaces the
+recovery codes (current password plus an authenticator code) and
+`POST /api/v1/auth/mfa/disable` turns two-step verification off (current
+password plus an authenticator or recovery code); turning it off is refused
+with `409 MFA_REQUIRED_BY_ROLE` while the person holds an Organization
+Administrator or Pastor/Church Leader assignment (DEC-100), and signs out the
+person's other sessions. `GET /api/v1/auth/sessions`,
+`POST /api/v1/auth/sessions/:id/revoke` and
+`POST /api/v1/auth/sessions/revoke-others` list and sign out the account's
+own devices; sessions store only a coarse device label, never the raw
+User-Agent.
 
 Organization Administrator and Pastor/Church Leader assignments are usable only
 when the account has an enrolled authenticator (DEC-082). The API enforces this
