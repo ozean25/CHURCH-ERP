@@ -319,7 +319,7 @@ export function OrganizationWorkspace() {
         <p className="section-kicker">YOUR WORKSPACE</p>
         <h1 id="organization-title">Choose an organization</h1>
         <p className="organization-intro">
-          Only organizations assigned to your account are listed. Your access
+          Only organizations your account can access are listed. Your access
           is rechecked by the server before opening each workspace.
         </p>
 
@@ -349,7 +349,7 @@ export function OrganizationWorkspace() {
               ↗
             </span>
             <h2>Your sign-in has ended</h2>
-            <p>Sign in again to view the organizations assigned to your account.</p>
+            <p>Sign in again to view the organizations your account can access.</p>
             <Link className="button button-primary" href="/login">
               Sign in
             </Link>
@@ -370,8 +370,8 @@ export function OrganizationWorkspace() {
                 <h2>No organization access yet</h2>
                 <p>
                   Your account is signed in, but it does not have an active
-                  organization assignment. Ask an organization administrator
-                  to review your access.
+                  organization role or a linked church membership yet. Ask an
+                  organization administrator to review your access.
                 </p>
               </div>
             ) : (
@@ -379,7 +379,7 @@ export function OrganizationWorkspace() {
                 <aside aria-labelledby="organization-list-title" className="organization-selector">
                   <div className="organization-selector-heading">
                     <div>
-                      <h2 id="organization-list-title">Assigned to you</h2>
+                      <h2 id="organization-list-title">Your organizations</h2>
                       <p>Choose an organization to continue.</p>
                     </div>
                     <span aria-label={`${organizations.length} organizations`} className="organization-count">
@@ -428,7 +428,7 @@ export function OrganizationWorkspace() {
                     })}
                   </ul>
                   <p className="organization-selector-note">
-                    Only organizations assigned to your account are shown.
+                    Only organizations your account can access are shown.
                   </p>
                 </aside>
 

@@ -214,6 +214,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
       const staffMembershipId = randomUUID();
       const memberMembershipId = randomUUID();
       const otherOrganizationMembershipId = randomUUID();
+      const rejectedMemberMembershipId = randomUUID();
 
       await setup.$connect();
       try {
@@ -300,6 +301,13 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
                 personId: staffPersonId,
                 status: MembershipStatus.INACTIVE,
               },
+              {
+                id: rejectedMemberMembershipId,
+                tenantId: tenantIds[0],
+                organizationId: otherOrganizationId,
+                personId: memberPersonId,
+                status: MembershipStatus.REJECTED,
+              },
             ],
           });
           await transaction.accountPersonLink.create({
@@ -344,6 +352,46 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           memberAccountId,
           organizationIds[0],
         );
+
+        // Member self-service listing: only organizations where the linked
+        // person has a non-rejected membership.
+        const memberOrganizations =
+          await authorization.listAvailableOrganizations(memberAccountId);
+        expect(
+          memberOrganizations.map(({ id, role }) => [id, role]),
+        ).toEqual([[organizationIds[0], OrganizationRole.MEMBER]]);
+
+        // The listing policy reveals nothing without its purpose flag, and
+        // nothing outside the tenant set for the transaction.
+        const withoutListingFlag = await runtime!.withTenantAndUserAccount(
+          tenantIds[0],
+          memberAccountId,
+          async (transaction) => {
+            await transaction.$queryRaw`
+              SELECT set_config('app.linked_person_id', ${memberPersonId}, true)
+            `;
+            return transaction.membership.findMany({
+              where: { personId: memberPersonId },
+            });
+          },
+        );
+        expect(withoutListingFlag).toEqual([]);
+        const otherTenantListing = await runtime!.withTenantAndUserAccount(
+          tenantIds[1],
+          memberAccountId,
+          async (transaction) => {
+            await transaction.$queryRaw`
+              SELECT set_config('app.linked_person_id', ${memberPersonId}, true)
+            `;
+            await transaction.$queryRaw`
+              SELECT set_config('app.member_self_listing', 'true', true)
+            `;
+            return transaction.membership.findMany({
+              where: { personId: memberPersonId },
+            });
+          },
+        );
+        expect(otherTenantListing).toEqual([]);
         const selfDirectory = await members.listMembers(memberContext, {});
         expect(selfDirectory.items.map(({ id }) => id)).toEqual([
           memberMembershipId,
@@ -419,6 +467,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
                   staffMembershipId,
                   memberMembershipId,
                   otherOrganizationMembershipId,
+                  rejectedMemberMembershipId,
                 ],
               },
             },

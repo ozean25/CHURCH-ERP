@@ -959,6 +959,15 @@ Requirements:
 
 RLS is defense in depth. Backend authorization and scoped data access remain mandatory.
 
+Purpose-scoped policies: some reads need a narrower path than the general
+tenant/organization policies. They are enabled by an explicit transaction-local
+purpose setting and must not reference a table whose own policies reference
+back (PostgreSQL rejects such policy recursion). Example:
+`memberships_linked_person_listing` lets an account list its linked person's
+memberships across the tenant's organizations only when `app.member_self_listing`
+is set and `app.linked_person_id` names the person the application read from the
+caller's own `account_person_links` row.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules

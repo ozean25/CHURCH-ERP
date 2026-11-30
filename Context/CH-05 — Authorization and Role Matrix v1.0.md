@@ -614,6 +614,11 @@ Enforcement:
   or `transfer.reject` specifically).
 - Revocation takes effect on the next request because context is resolved per
   request; no permission cache exists (AUTH-08).
+- `available-organizations` lists permission-granting assignments and, for an
+  account with a person link, organizations where that person holds a
+  non-rejected membership (the same condition the resolver applies). An
+  organization covered by a permission-granting assignment is never offered as a
+  member context, matching the resolver's no-fallback rule.
 - RLS policies that name `MEMBERSHIP_SECRETARY` are defence in depth and must be
   updated by migration whenever the matrix changes.
 
