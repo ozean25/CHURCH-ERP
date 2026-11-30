@@ -12,6 +12,7 @@ import {
   type DashboardSummary,
 } from "./dashboard-api";
 import { AssignmentsScreen } from "./assignments-screen";
+import { AttendanceScreen } from "./attendance-screens";
 import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { MembersScreen } from "./members-screen";
@@ -320,20 +321,6 @@ function RequestsScreen() {
 
 function TransfersScreen() {
   return <MembershipTransfersScreen />;
-}
-
-function AttendanceScreen() {
-  return (
-    <>
-      <PageHeading eyebrow="ACTIVITIES" title="Attendance" description="Explore attendance summaries and gathering-level records." action="Record attendance" actionHref="/app/attendance/new" />
-      <div className="workspace-section-caption"><span>Illustrative attendance data</span><span>Sample figures only · no attendance records are connected</span></div>
-      <section className="workspace-metrics-grid workspace-metrics-three"><MetricCard label="This month" value="3,462" note="Illustrative attendance total" /><MetricCard label="Average gathering" value="432" note="Illustrative average" tone="green" /><MetricCard label="Gatherings recorded" value="8" note="Illustrative count" tone="violet" /></section>
-      <section className="workspace-panel workspace-chart-panel workspace-attendance-chart"><div className="workspace-panel-heading"><div><h2>Gathering attendance</h2><p>Illustrative totals across sample dates</p></div><button className="workspace-select-button" disabled type="button">This month <span aria-hidden="true">⌄</span></button></div>
-        <div className="workspace-attendance-bars">{[["Nov 01", 71], ["Nov 08", 92], ["Nov 15", 63], ["Nov 22", 79], ["Nov 29", 55]].map(([label, height]) => <div className="workspace-attendance-bar" key={label}><span>{height}%</span><i style={{ height: `${height}%` }} /><small>{label}</small></div>)}</div>
-      </section>
-      <div className="workspace-inline-notice"><strong>Before implementation</strong><span>Confirm attendance scope, correction history, and who may record or update attendance.</span></div>
-    </>
-  );
 }
 
 function EventsScreen() {

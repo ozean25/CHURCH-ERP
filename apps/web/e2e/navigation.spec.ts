@@ -12,11 +12,12 @@ const ROLES = {
       "organization.assignment.read",
       "organization.assignment.create",
       "organization.assignment.revoke",
+      "attendance.summary.read",
     ],
   },
   secretary: {
     role: "MEMBERSHIP_SECRETARY",
-    permissions: ["member.read", "membership.request.read", "transfer.read"],
+    permissions: ["member.read", "membership.request.read", "transfer.read", "attendance.summary.read"],
   },
   member: {
     role: "MEMBER",
@@ -24,11 +25,11 @@ const ROLES = {
   },
   auditor: {
     role: "READ_ONLY_AUDITOR",
-    permissions: ["organization.read", "member.read"],
+    permissions: ["organization.read", "member.read", "attendance.summary.read"],
   },
 } as const;
 
-async function openWorkspace(page: Page, as: keyof typeof ROLES | null) {
+async function openWorkspace(page: Page, as: keyof typeof ROLES | null, isMobile: boolean) {
   if (as) {
     await page.addInitScript((id) => {
       window.sessionStorage.setItem("church-erp.activeOrganizationId", id);
@@ -55,40 +56,46 @@ async function openWorkspace(page: Page, as: keyof typeof ROLES | null) {
   });
   // The profile page loads only the session, so the shell drives the test.
   await page.goto("/app/profile");
-  // On small screens the navigation sits behind the menu button.
-  const menu = page.getByRole("button", { name: "Open navigation" });
-  if (await menu.isVisible()) await menu.click();
+  if (!isMobile) return;
+  // On small screens the navigation sits behind the menu button. A click
+  // before hydration is lost, so retry until the menu reports it is open
+  // (a one-shot isVisible() check made this test flaky).
+  const menu = page.getByRole("banner").getByRole("button", { name: /^(Open|Close) navigation$/ });
+  await expect(async () => {
+    if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+  }).toPass();
 }
 
 const navLink = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Main workspace" }).getByRole("link", { name, exact: true });
 
-const LIVE_SECTIONS = ["Members", "Transfers", "Assignments and roles"] as const;
+const LIVE_SECTIONS = ["Members", "Transfers", "Attendance", "Assignments and roles"] as const;
 
 test.describe("role-aware navigation", () => {
   const expectations: Array<[keyof typeof ROLES, readonly string[], readonly string[]]> = [
-    ["administrator", ["Members", "Assignments and roles"], ["Transfers"]],
-    ["secretary", ["Members", "Transfers"], ["Assignments and roles"]],
-    ["member", ["Members", "Transfers"], ["Assignments and roles"]],
-    ["auditor", ["Members"], ["Transfers", "Assignments and roles"]],
+    ["administrator", ["Members", "Attendance", "Assignments and roles"], ["Transfers"]],
+    ["secretary", ["Members", "Transfers", "Attendance"], ["Assignments and roles"]],
+    ["member", ["Members", "Transfers"], ["Attendance", "Assignments and roles"]],
+    ["auditor", ["Members", "Attendance"], ["Transfers", "Assignments and roles"]],
   ];
 
   for (const [role, shown, hidden] of expectations) {
-    test(`a ${role} sees only the live sections their role can use`, async ({ page }) => {
-      await openWorkspace(page, role);
+    test(`a ${role} sees only the live sections their role can use`, async ({ page, isMobile }) => {
+      await openWorkspace(page, role, isMobile);
 
       // Hidden first: these assertions wait until the verified permissions load.
       for (const name of hidden) await expect(navLink(page, name)).toHaveCount(0);
       for (const name of shown) await expect(navLink(page, name)).toHaveCount(1);
       // Self-service and preview sections are not permission-filtered.
       await expect(navLink(page, "Membership requests")).toHaveCount(1);
-      await expect(navLink(page, "Attendance")).toHaveCount(1);
+      await expect(navLink(page, "Events")).toHaveCount(1);
       await expect(navLink(page, "My profile")).toHaveCount(1);
     });
   }
 
-  test("lists every section while no organization context is known", async ({ page }) => {
-    await openWorkspace(page, null);
+  test("lists every section while no organization context is known", async ({ page, isMobile }) => {
+    await openWorkspace(page, null, isMobile);
     for (const name of LIVE_SECTIONS) await expect(navLink(page, name)).toHaveCount(1);
   });
 });

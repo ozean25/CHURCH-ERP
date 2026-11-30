@@ -46,6 +46,7 @@ export const workspaceSections: WorkspaceSection[] = [
     label: "Attendance",
     icon: "attendance",
     description: "Review attendance activity and gathering records.",
+    requiresAnyPermission: ["attendance.summary.read"],
   },
   {
     slug: "events",

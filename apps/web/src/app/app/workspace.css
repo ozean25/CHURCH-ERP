@@ -1542,52 +1542,65 @@
   font-size: 14px;
 }
 
-.workspace-attendance-chart {
-  margin-top: 14px;
-}
-
-.workspace-attendance-bars {
+/* Attendance (live screens). */
+.attendance-period {
   display: flex;
-  height: 230px;
-  align-items: flex-end;
-  justify-content: space-around;
-  gap: 18px;
-  margin-top: 16px;
-  border-bottom: 1px solid #e9edf1;
-  background: repeating-linear-gradient(to bottom, transparent 0, transparent 44px, #f1f3f5 45px, transparent 46px);
-  padding: 0 8%;
-}
-
-.workspace-attendance-bar {
-  display: flex;
-  width: 68px;
-  height: 100%;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 7px;
+  gap: 10px 12px;
+  margin-bottom: 16px;
 }
 
-.workspace-attendance-bar > span {
-  color: #60768a;
+.attendance-period > strong {
+  min-width: 140px;
+  color: #1e3448;
+  font-size: 16px;
+  text-align: center;
+}
+
+.attendance-custom-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
   font-size: 14px;
 }
 
-.workspace-attendance-bar > i {
-  width: min(44px, 68%);
-  min-height: 15px;
-  border-radius: 5px 5px 0 0;
-  background: linear-gradient(180deg, #5e87a5, #b8cbd8);
+.attendance-custom-range input {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 0 8px;
+  font: inherit;
 }
 
-.workspace-attendance-bar:nth-child(2) > i {
-  background: linear-gradient(180deg, #234e70, #7395ae);
+.attendance-member-picker {
+  display: grid;
+  gap: 12px;
 }
 
-.workspace-attendance-bar > small {
-  height: 21px;
+.attendance-member-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attendance-member-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.attendance-member-list small {
   color: var(--text-secondary);
-  font-size: 12px;
 }
 
 .workspace-settings-layout {
@@ -3103,19 +3116,6 @@
   .workspace-calendar-day a {
     font-size: 12px;
     overflow-wrap: anywhere;
-  }
-
-  .workspace-attendance-bars {
-    gap: 5px;
-    padding-inline: 0;
-  }
-
-  .workspace-attendance-bar {
-    width: 48px;
-  }
-
-  .workspace-attendance-bar > i {
-    width: 28px;
   }
 
   .workspace-table-footer {

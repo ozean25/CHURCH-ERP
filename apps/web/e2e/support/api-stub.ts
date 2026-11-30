@@ -34,7 +34,7 @@ export async function stubApi(page: Page, stubs: ApiStubs) {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
       "access-control-allow-headers": "content-type, x-csrf-token, x-organization-id",
-      "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
       vary: "Origin",
     };
 
