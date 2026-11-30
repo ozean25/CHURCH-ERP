@@ -10,6 +10,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from './prisma.service';
 import { OrganizationContextService } from '../authorization/organization-context.service';
+import { permissionsForRole } from '../authorization/permissions';
 import { MembersService } from '../members/members.service';
 
 const runtimeDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
@@ -619,13 +620,9 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           tenantId: tenantIds[0],
           role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
           personId: null,
-          permissions: [
-            'organization.read',
-            'member.read',
-            'organization.assignment.read',
-            'organization.assignment.create',
-            'organization.assignment.revoke',
-          ],
+          // The exact list is pinned by the golden matrix (permissions.spec.ts);
+          // this test proves the database resolves the bootstrapped role.
+          permissions: permissionsForRole(OrganizationRole.ORGANIZATION_ADMINISTRATOR),
         });
         await expect(
           authorization.resolve(userAccountIds[0], organizationIds[1]),

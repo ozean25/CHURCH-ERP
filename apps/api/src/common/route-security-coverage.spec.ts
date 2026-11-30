@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { RequestMethod, Type } from '@nestjs/common';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it } from 'vitest';
+import { AttendanceController } from '../attendance/attendance.controller';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { OrganizationContextGuard } from '../authorization/organization-context.guard';
 import { REQUIRED_PERMISSIONS_KEY } from '../authorization/require-permissions.decorator';
@@ -15,6 +16,7 @@ import { TenantController } from '../tenant/tenant.controller';
 // (login, registration, recovery) are protected by origin checks instead and
 // are intentionally excluded.
 const SESSION_CONTROLLERS: Type[] = [
+  AttendanceController,
   TenantController,
   MembersController,
   MembershipRequestsController,

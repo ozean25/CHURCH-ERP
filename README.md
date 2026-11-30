@@ -217,6 +217,27 @@ need the CSRF header:
 - `GET /api/v1/members/:memberId/history` returns the membership's history,
   newest first.
 
+## Attendance
+
+Attendance follows DEC-091 to DEC-094; write routes need the CSRF header.
+Dates and times are local to the organization's time zone.
+
+- `POST /api/v1/attendance/sessions` records a gathering: `gatheringName`,
+  `occurredOn` (YYYY-MM-DD), `occurredTime` (HH:MM), `headcountTotal`,
+  `visitorCount`, and optionally `membershipIds` present (Pastors and
+  Membership Secretaries only). The same gathering at the same time returns
+  `409`; visitors plus marked members may not exceed the headcount.
+- `PATCH /api/v1/attendance/sessions/:id` corrects totals, name or time with a
+  required `reason` (Administrators, Pastors, Secretaries).
+- `PUT /api/v1/attendance/sessions/:id/members` with `add` / `remove`
+  membership ids (removals need a `reason`); only active or inactive members
+  of the organization can be marked.
+- `GET /api/v1/attendance/sessions?from=&to=`, `GET
+  /api/v1/attendance/sessions/:id` and `GET /api/v1/attendance/summary?from=&to=`
+  (inclusive local dates, at most 366 days). Totals are visible to
+  Administrators, Pastors, Secretaries and Read-only Auditors; the list of
+  members present only to Pastors and Secretaries.
+
 Membership numbers are unique per organization, ignoring case and surrounding
 spaces (`409` on conflict). Reactivation is refused with `409` while the person
 is active in another organization of the same church (DEC-077).
