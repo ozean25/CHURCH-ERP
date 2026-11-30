@@ -14,7 +14,18 @@ type SafeHttpErrorBody = {
   code: string;
   message: string;
   requestId: string;
-};
+} & Partial<Record<keyof typeof CLIENT_DETAIL_FIELDS, boolean | number | string>>;
+
+/** A code the API chose for the client, such as PASSWORD_BREACHED. */
+const CLIENT_CODE_PATTERN = /^[A-Z][A-Z0-9_]{2,47}$/;
+
+/**
+ * Extra fields a client error may carry, with their only allowed type.
+ * Anything not listed here never leaves the API.
+ */
+const CLIENT_DETAIL_FIELDS = {
+  verificationEmailSent: 'boolean',
+} as const;
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -33,9 +44,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
         : 'Internal server error';
     const body: SafeHttpErrorBody = {
       statusCode,
-      code: statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : `HTTP_${statusCode}`,
+      code:
+        statusCode >= 500
+          ? 'INTERNAL_SERVER_ERROR'
+          : (this.getClientCode(exception) ?? `HTTP_${statusCode}`),
       message: clientMessage,
       requestId,
+      ...(statusCode < 500 ? this.getClientDetails(exception) : {}),
     };
 
     if (statusCode >= 500) {
@@ -53,6 +68,30 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
 
     response.status(statusCode).json(body);
+  }
+
+  private clientResponse(exception: unknown): Record<string, unknown> | null {
+    if (!(exception instanceof HttpException)) return null;
+    const errorResponse = exception.getResponse();
+    return typeof errorResponse === 'object' && errorResponse !== null
+      ? (errorResponse as Record<string, unknown>)
+      : null;
+  }
+
+  private getClientCode(exception: unknown): string | null {
+    const code = this.clientResponse(exception)?.code;
+    return typeof code === 'string' && CLIENT_CODE_PATTERN.test(code) ? code : null;
+  }
+
+  private getClientDetails(exception: unknown): Partial<SafeHttpErrorBody> {
+    const errorResponse = this.clientResponse(exception);
+    if (!errorResponse) return {};
+    const details: Record<string, boolean | number | string> = {};
+    for (const [field, type] of Object.entries(CLIENT_DETAIL_FIELDS)) {
+      const value = errorResponse[field];
+      if (typeof value === type) details[field] = value as boolean | number | string;
+    }
+    return details;
   }
 
   private getClientMessage(exception: HttpException): string {

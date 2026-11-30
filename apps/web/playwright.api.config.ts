@@ -1,7 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { API_ORIGIN, API_PORT, WEB_ORIGIN, WEB_PORT } from "./e2e-api/support/constants";
+import {
+  API_ORIGIN,
+  API_PORT,
+  MAIL_SINK_FILE_ENV,
+  MAIL_SINK_PORT,
+  WEB_ORIGIN,
+  WEB_PORT,
+} from "./e2e-api/support/constants";
 
 /**
  * End-to-end browser tests against the real API and a seeded PostgreSQL
@@ -33,6 +41,8 @@ if (!runtimeDatabaseUrl || !setupDatabaseUrl) {
 process.env.E2E_MFA_ENCRYPTION_KEY ??= randomBytes(32).toString("base64url");
 process.env.E2E_CSRF_SECRET ??= randomBytes(32).toString("base64url");
 process.env.E2E_RATE_LIMIT_SECRET ??= randomBytes(32).toString("base64url");
+// Emails the API sends during the run are captured here (support/mail-sink.ts).
+process.env[MAIL_SINK_FILE_ENV] ??= join(tmpdir(), `church-erp-e2e-mail-${randomBytes(6).toString("hex")}.jsonl`);
 
 export default defineConfig({
   testDir: "./e2e-api",
@@ -66,6 +76,10 @@ export default defineConfig({
         AUTH_RATE_LIMIT_SECRET: process.env.E2E_RATE_LIMIT_SECRET,
         // No outbound calls from browser tests (DEC-098 is unit-tested).
         PASSWORD_BREACH_CHECK: "disabled",
+        // Real emails, delivered to the local capturing server.
+        SMTP_URL: `smtp://127.0.0.1:${MAIL_SINK_PORT}`,
+        EMAIL_FROM: "Church ERP <no-reply@example.test>",
+        PUBLIC_APP_URL: WEB_ORIGIN,
         NODE_ENV: "test",
       },
     },

@@ -9,6 +9,8 @@ import { E2E_ADMIN_TOTP_SECRET, E2E_PASSWORD } from "./constants";
  */
 export type E2EFixture = {
   runId: string;
+  /** Accounts created through sign-up in this run start with this prefix. */
+  signUpEmailPrefix: string;
   tenantId: string;
   otherTenantId: string;
   organizationId: string;
@@ -92,6 +94,7 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
   });
   const fixture: E2EFixture = {
     runId,
+    signUpEmailPrefix: `e2e-signup-${runId}`,
     tenantId: randomUUID(),
     otherTenantId: randomUUID(),
     organizationId: randomUUID(),
@@ -225,7 +228,15 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
 }
 
 export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promise<void> {
-  const accountIds = Object.values(fixture.accounts).map(({ id }) => id);
+  // Accounts the sign-up journey created through the real API.
+  const signedUp = await client.userAccount.findMany({
+    where: { email: { startsWith: fixture.signUpEmailPrefix } },
+    select: { id: true },
+  });
+  await client.emailVerificationChallenge.deleteMany({
+    where: { email: { startsWith: fixture.signUpEmailPrefix } },
+  });
+  const accountIds = [...Object.values(fixture.accounts).map(({ id }) => id), ...signedUp.map(({ id }) => id)];
   const organizationIds = [fixture.organizationId, fixture.otherOrganizationId];
   await asOperator(client, async (transaction) => {
     await transaction.auditEvent.deleteMany({
