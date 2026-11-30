@@ -138,6 +138,11 @@ jobs:
       - name: Run web browser tests
         run: npm run test:e2e:web
 
+      - name: Run real-API browser tests
+        # Browser -> web -> API -> PostgreSQL test database, nothing stubbed.
+        # Uses the TENANT_ISOLATION_* URLs set above and the API built earlier.
+        run: npm run test:e2e:web:api
+
       - name: Upload browser test report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -146,5 +151,7 @@ jobs:
           path: |
             apps/web/playwright-report
             apps/web/test-results
+            apps/web/playwright-report-api
+            apps/web/test-results-api
           if-no-files-found: ignore
           retention-days: 14
