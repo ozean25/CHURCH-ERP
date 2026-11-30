@@ -590,7 +590,7 @@ It lists only permissions that guard implemented operations:
 | `membership.request.read` / `.verify` / `.approve` / `.reject` | Membership Secretary |
 | `transfer.read`, `transfer.initiate.on_behalf`, `transfer.source.release`, `transfer.accept`, `transfer.reject` | Membership Secretary |
 | `member.read.own`, `transfer.read.own`, `transfer.initiate.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
-| `organization.assignment.read` / `.create` / `.revoke` | No role yet (pending database support) |
+| `organization.assignment.read` / `.create` / `.revoke` | No role yet: database support exists (CH-04 §8.3, migration `20261130140000_assignment_administration`); the API enables these for Organization Administrators in plan increment 3 |
 
 `member.read.own` and `transfer.read.own` are added to the catalogue in §4 by
 this baseline to express self-scoped reads. Treasurer, Finance Approver,

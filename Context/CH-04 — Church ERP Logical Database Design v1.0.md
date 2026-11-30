@@ -968,6 +968,33 @@ memberships across the tenant's organizations only when `app.member_self_listing
 is set and `app.linked_person_id` names the person the application read from the
 caller's own `account_person_links` row.
 
+Authority checks inside policies: when a policy must ask "is the caller an
+administrator here?" about the same table it protects, it calls a no-argument
+`SECURITY DEFINER` function (`app_current_account_administers_organization()`)
+owned by the migration role. The function answers only for the account, tenant
+and organization already set for the transaction, sets a flag that enables a
+read policy for the migration role around its single query, and clears it
+before returning or re-raising. A function `SET` clause cannot be used because
+PostgreSQL 15+ reserves custom-placeholder `SET` clauses to superusers.
+
+Organization assignments (migration `20261130140000_assignment_administration`):
+
+- The runtime role may read its own assignments; an active, MFA-enrolled
+  Organization Administrator may read all assignments of the selected
+  organization.
+- The runtime role may insert assignments only as such an administrator, only
+  for the selected tenant/organization, never for itself, and for
+  Organization Administrator or Pastor roles only when the target has MFA.
+- The runtime role may update only `revoked_at` (column grant), only from
+  active to revoked, never on its own assignment, and may not delete.
+- A partial unique index allows one active assignment per account and
+  organization (DEC-085) while keeping revoked rows as history.
+- A trigger, serialized per organization with a transaction-scoped advisory
+  lock, rejects an application revocation that would leave no active
+  Organization Administrator, including two administrators revoking each other
+  concurrently. Operator tooling (the migration role) is exempt as a
+  break-glass path.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
