@@ -43,6 +43,12 @@ enum OrganizationRole {
   MEMBER
 }
 
+enum MembershipHistoryEvent {
+  CREATED
+  STATUS_CHANGED
+  CORRECTED
+}
+
 enum MembershipStatus {
   PENDING_VERIFICATION
   PENDING_APPROVAL
@@ -112,6 +118,8 @@ model UserAccount {
   organizationAssignments   OrganizationAssignment[]
   accountPersonLink          AccountPersonLink?
   requestedMemberships      Membership[]                @relation("MembershipRequester")
+  createdMemberships        Membership[]                @relation("MembershipCreator")
+  membershipHistoryActions  MembershipHistory[]         @relation("MembershipHistoryActor")
   initiatedTransfers        MembershipTransfer[]        @relation("TransferInitiator")
   memberTransfers           MembershipTransfer[]        @relation("TransferMemberAccount")
   transferApprovals         TransferApproval[]
@@ -343,6 +351,10 @@ model Membership {
   organization     Organization     @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   person           Person           @relation(fields: [personId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   requestedByAccount UserAccount?   @relation("MembershipRequester", fields: [requestedByAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  /// Staff member who added the record (DEC-087); null for self-service requests.
+  createdByAccountId String?        @map("created_by_account_id") @db.Uuid
+  createdByAccount UserAccount?     @relation("MembershipCreator", fields: [createdByAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  history          MembershipHistory[]
   transferRequests MembershipTransfer[]
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -353,7 +365,31 @@ model Membership {
   @@index([tenantId, organizationId, membershipNumber], map: "memberships_org_number_idx")
   @@index([tenantId, organizationId, personId], map: "memberships_org_person_idx")
   @@index([requestedByAccountId, status], map: "memberships_requester_status_idx")
+  // Membership numbers are also unique per organization through the expression
+  // index "memberships_org_membership_number_key" (lower(btrim(...))), which
+  // Prisma cannot express; see migration 20261130160000_member_records.
   @@map("memberships")
+}
+
+/// Append-only record of staff actions on a membership (CH-04 §6.8). The
+/// runtime role may insert and read but never update or delete.
+model MembershipHistory {
+  id             String                 @id @default(uuid()) @db.Uuid
+  tenantId       String                 @map("tenant_id") @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  membershipId   String                 @map("membership_id") @db.Uuid
+  event          MembershipHistoryEvent
+  fromStatus     MembershipStatus?      @map("from_status")
+  toStatus       MembershipStatus?      @map("to_status")
+  changes        Json?
+  reason         String?
+  actorAccountId String?                @map("actor_account_id") @db.Uuid
+  occurredAt     DateTime               @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  membership     Membership             @relation(fields: [membershipId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "membership_history_membership_fkey")
+  actorAccount   UserAccount?           @relation("MembershipHistoryActor", fields: [actorAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([tenantId, membershipId, occurredAt], map: "membership_history_membership_idx")
+  @@map("membership_history")
 }
 
 model MembershipTransfer {
