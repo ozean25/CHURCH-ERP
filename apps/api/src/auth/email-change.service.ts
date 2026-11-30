@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   ServiceUnavailableException,
@@ -7,6 +8,7 @@ import {
 import { Prisma, UserAccountStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { INVALID_LINK_MESSAGE } from './registration.service';
 import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { PasswordService } from './password.service';
@@ -185,11 +187,12 @@ export class EmailChangeService {
       challenge.consumedAt ||
       challenge.expiresAt <= now
     ) {
-      return;
+      throw new BadRequestException(INVALID_LINK_MESSAGE);
     }
 
+    let applied = false;
     try {
-      await this.prisma.$transaction(async (transaction) => {
+      applied = await this.prisma.$transaction(async (transaction) => {
         await transaction.$queryRaw<Array<{ locked: boolean }>>`
           SELECT pg_advisory_xact_lock(hashtextextended(${challenge.userAccountId}, 0))
             IS NULL AS locked
@@ -203,7 +206,7 @@ export class EmailChangeService {
           data: { consumedAt: now },
         });
         if (claim.count !== 1) {
-          return;
+          return false;
         }
 
         const existingAccount = await transaction.userAccount.findUnique({
@@ -211,7 +214,7 @@ export class EmailChangeService {
           select: { id: true },
         });
         if (existingAccount && existingAccount.id !== challenge.userAccountId) {
-          return;
+          return false;
         }
 
         const account = await transaction.userAccount.updateMany({
@@ -227,7 +230,7 @@ export class EmailChangeService {
           },
         });
         if (account.count !== 1) {
-          return;
+          return false;
         }
 
         await transaction.emailChangeChallenge.updateMany({
@@ -267,6 +270,7 @@ export class EmailChangeService {
           },
           transaction,
         );
+        return true;
       });
     } catch (error) {
       if (isEmailUniquenessError(error)) {
@@ -274,9 +278,12 @@ export class EmailChangeService {
           where: { id: challenge.id, consumedAt: null },
           data: { consumedAt: now },
         });
-        return;
+      } else {
+        throw error;
       }
-      throw error;
+    }
+    if (!applied) {
+      throw new BadRequestException(INVALID_LINK_MESSAGE);
     }
   }
 }

@@ -20,6 +20,9 @@ import { PasswordService } from './password.service';
 
 const ENROLLMENT_RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
 const LOGIN_CHALLENGE_LIFETIME_MILLISECONDS = 5 * 60 * 1000;
+/** DEC-096: wrong MFA codes allowed per account across all sign-in attempts. */
+const MFA_ACCOUNT_FAILURE_LIMIT = 10;
+const MFA_ACCOUNT_FAILURE_WINDOW_SECONDS = 15 * 60;
 const LOGIN_CHALLENGE_RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
 const RECOVERY_CODE_COUNT = 10;
 
@@ -377,6 +380,14 @@ export class MfaService {
     if (!challenge) {
       return null;
     }
+    // A new sign-in attempt brings a new challenge; the account-wide count
+    // stops an attacker who knows the password from guessing indefinitely.
+    await this.rateLimit.assertFailuresBelow(
+      'mfa-failure',
+      `account:${challenge.userAccountId}`,
+      MFA_ACCOUNT_FAILURE_LIMIT,
+      MFA_ACCOUNT_FAILURE_WINDOW_SECONDS,
+    );
 
     const now = new Date();
     const outcome = await this.prisma.$transaction(async (transaction) => {
@@ -503,6 +514,11 @@ export class MfaService {
     });
 
     if (outcome.result === 'invalid') {
+      await this.rateLimit.recordFailure(
+        'mfa-failure',
+        `account:${challenge.userAccountId}`,
+        MFA_ACCOUNT_FAILURE_WINDOW_SECONDS,
+      );
       await this.audit.record({
         eventType: AUTH_AUDIT_EVENT.MFA_LOGIN_FAILED,
         actorAccountId: challenge.userAccountId,

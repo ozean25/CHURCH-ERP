@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { UserAccountStatus } from '@prisma/client';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
@@ -6,6 +6,7 @@ import { CsrfService } from './csrf.service';
 import { MfaService } from './mfa.service';
 import { PasswordService } from './password.service';
 import { PrismaService } from '../database/prisma.service';
+import { RegistrationService } from './registration.service';
 import { CreatedSession, SessionService } from './session.service';
 
 const SESSION_POLICY = {
@@ -13,7 +14,10 @@ const SESSION_POLICY = {
   absoluteLifetimeSeconds: 7 * 24 * 60 * 60,
 };
 const LOGIN_RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
+/** Failed sign-ins allowed per network address per hour (DEC-097). */
 const LOGIN_RATE_LIMIT_NETWORK = 30;
+
+export const EMAIL_NOT_VERIFIED_CODE = 'EMAIL_NOT_VERIFIED';
 
 @Injectable()
 export class AuthenticationService {
@@ -25,6 +29,7 @@ export class AuthenticationService {
     private readonly csrf: CsrfService,
     private readonly mfa: MfaService,
     private readonly audit: AuditService,
+    private readonly registration: RegistrationService,
   ) {}
 
   async login(
@@ -34,9 +39,10 @@ export class AuthenticationService {
   ): Promise<CreatedSession | { mfaRequired: true; challengeToken: string }> {
     this.csrf.assertConfigured();
     const normalizedEmail = email.trim().toLowerCase();
-    await this.rateLimit.assertAllowed(
-      'login',
-      [{ value: `network:${networkAddress}`, limit: LOGIN_RATE_LIMIT_NETWORK }],
+    await this.rateLimit.assertFailuresBelow(
+      'login-failure',
+      `network:${networkAddress}`,
+      LOGIN_RATE_LIMIT_NETWORK,
       LOGIN_RATE_LIMIT_WINDOW_SECONDS,
     );
     const backoffMilliseconds =
@@ -63,6 +69,26 @@ export class AuthenticationService {
       account?.passwordHash,
       password,
     );
+
+    // DEC-095: only someone who knows the password learns that the email is
+    // unverified; they are sent a fresh verification link.
+    if (
+      account &&
+      passwordMatches &&
+      !account.emailVerifiedAt &&
+      (account.status === UserAccountStatus.PENDING_VERIFICATION ||
+        account.status === UserAccountStatus.ACTIVE)
+    ) {
+      const verificationEmailSent =
+        await this.registration.resendForUnverifiedSignIn(account);
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: EMAIL_NOT_VERIFIED_CODE,
+        message: 'Verify your email address before signing in.',
+        verificationEmailSent,
+      });
+    }
+
     if (
       !account ||
       account.status !== UserAccountStatus.ACTIVE ||
@@ -70,6 +96,11 @@ export class AuthenticationService {
       !passwordMatches
     ) {
       await this.rateLimit.recordLoginFailure(normalizedEmail);
+      await this.rateLimit.recordFailure(
+        'login-failure',
+        `network:${networkAddress}`,
+        LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+      );
       await this.audit.record({
         eventType: AUTH_AUDIT_EVENT.LOGIN_FAILED,
         targetType: account ? 'user_account' : null,

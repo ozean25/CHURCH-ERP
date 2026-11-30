@@ -50,6 +50,9 @@ export function RegistrationRequestForm() {
         );
         setPassword("");
         setPasswordConfirmation("");
+      } else if (response.status === 400) {
+        setHasError(true);
+        setMessage("Check the email address and use a password between 15 and 256 characters.");
       } else if (response.status === 429) {
         setHasError(true);
         setMessage("Too many requests. Please wait before trying again.");
@@ -87,8 +90,8 @@ export function RegistrationRequestForm() {
               Open the verification email and select its verification link.
             </li>
             <li>
-              If you are using Mailtrap, open the sandbox inbox; the message
-              will not arrive in your real email inbox.
+              The link expires after 30 minutes. If it has expired, sign in
+              with your email and password and we will send a new one.
             </li>
             <li>After verification, return here and sign in.</li>
           </ol>

@@ -100,4 +100,32 @@ describe('AuthRateLimitService', () => {
       service.getLoginBackoffMilliseconds('person@example.test'),
     ).resolves.toBe(2000);
   });
+
+  it('counts only recorded failures and refuses at the limit (DEC-097)', async () => {
+    const below = createService(29);
+    await expect(
+      below.service.assertFailuresBelow('login-failure', 'network:127.0.0.1', 30, 3600),
+    ).resolves.toBeUndefined();
+    // The read ignores a window that has already ended.
+    expect(String(vi.mocked(below.prisma.$queryRaw).mock.calls[0][0])).toContain('window_started_at');
+
+    const atLimit = createService(30);
+    await expect(
+      atLimit.service.assertFailuresBelow('login-failure', 'network:127.0.0.1', 30, 3600),
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+
+    const none = createService();
+    vi.mocked(none.prisma.$queryRaw).mockResolvedValue([] as never);
+    await expect(none.service.getFailureCount('mfa-failure', 'account:a', 900)).resolves.toBe(0);
+  });
+
+  it('keeps the existing key derivation for login-failure email buckets', async () => {
+    const { service, transaction } = createService();
+    await service.recordLoginFailure('person@example.test');
+    const values = vi.mocked(transaction.$queryRaw).mock.calls[0].slice(1);
+    const { createHmac } = await import('node:crypto');
+    expect(values[0]).toBe(
+      createHmac('sha256', 's'.repeat(32)).update('login-failure:email:person@example.test').digest('hex'),
+    );
+  });
 });

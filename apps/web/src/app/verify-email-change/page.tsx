@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Brand } from "@/components/brand";
 
@@ -25,49 +25,53 @@ export default function VerifyEmailChangePage() {
   );
 }
 
+/** An outcome to show as-is; anything else is a network failure. */
+class ConfirmationError extends Error {}
+
 function VerifyEmailChangeContent() {
   const searchParams = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  // Read once: removing the token from the address bar below updates
+  // useSearchParams, so the token must not be re-read from it afterwards.
+  const [token] = useState(() => searchParams.get("token") ?? "");
   const isValidToken = TOKEN_PATTERN.test(token);
   const [message, setMessage] = useState("Confirming your email change…");
   const [hasError, setHasError] = useState(false);
+  // The link is single-use: send it once, even when development mode runs
+  // effects twice.
+  const submitted = useRef(false);
 
   useEffect(() => {
     if (token) window.history.replaceState(null, "", "/verify-email-change");
-    if (!isValidToken) return;
+    if (!isValidToken || submitted.current) return;
+    submitted.current = true;
 
-    let active = true;
     fetch(`${API_BASE_URL}/api/v1/auth/email-change/complete`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
     })
       .then(async (response) => {
+        if (response.status === 400) {
+          throw new ConfirmationError(
+            "This link is invalid, has expired or has already been used. Sign in and request the email change again.",
+          );
+        }
         if (!response.ok) {
-          throw new Error("Email change confirmation is unavailable.");
+          throw new ConfirmationError("We could not confirm this email change. Request a new link and try again.");
         }
         return response.json() as Promise<{ message?: string }>;
       })
       .then((result) => {
-        if (active) {
-          setMessage(
-            result.message ??
-              "If the email change link is valid, your address has been updated.",
-          );
-        }
+        setMessage(result.message ?? "Your email address has been updated.");
       })
-      .catch(() => {
-        if (active) {
-          setMessage(
-            "We could not confirm this email change. Request a new link and try again.",
-          );
-          setHasError(true);
-        }
+      .catch((error: unknown) => {
+        setMessage(
+          error instanceof ConfirmationError
+            ? error.message
+            : "We could not reach the account service. Please try again.",
+        );
+        setHasError(true);
       });
-
-    return () => {
-      active = false;
-    };
   }, [isValidToken, token]);
 
   return (

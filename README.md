@@ -96,6 +96,11 @@ partial unique index on active organization assignments, RLS policies,
 functions and triggers). They live only in reviewed migrations; do not accept a
 `migrate dev` diff that would drop them.
 Restrict `CORS_ORIGINS` to the exact web origins that need browser access.
+Authentication rate limits are keyed on the client address. When the API runs
+behind a reverse proxy or load balancer, set `TRUST_PROXY_HOPS` to the number
+of trusted proxies in front of it (for example `1`); otherwise every request
+appears to come from the proxy and all users share one limit. Leave it unset
+(`0`) when clients connect directly, so a forged `X-Forwarded-For` is ignored.
 The local bootstrap script is for a developer workstation only; production
 role passwords must be provisioned through the deployment secret manager.
 
@@ -117,17 +122,29 @@ login and logout, and invalid or expired server-side sessions are rejected.
 Session and CSRF cookies are `SameSite=Lax`, path-scoped to `/api/v1`, and
 HttpOnly is enabled for the session cookie. Both cookies are Secure in
 production. Configure exact `CORS_ORIGINS` values for the browser application.
-Sign-in is rate-limited by network and applies a HMAC-keyed progressive delay
-per normalized email after failed attempts (100 ms up to a 2-second cap). The
-delay resets after successful sign-in or a 15-minute failure window; accounts
-are not hard-locked by failed passwords.
+Sign-in refuses a network address after 30 failed attempts in an hour
+(successful sign-ins are not counted, DEC-097) and applies a HMAC-keyed
+progressive delay per normalized email after failed attempts (100 ms up to a
+2-second cap). The delay resets after successful sign-in or a 15-minute failure
+window; accounts are not hard-locked by failed passwords. A correct password
+for an account whose email is not yet verified returns `403` with code
+`EMAIL_NOT_VERIFIED` and sends a fresh verification link (at most three an hour,
+DEC-095); a wrong password always gets the generic `401`.
+
+Emailed links (email verification, password recovery, email change) return
+`400` when the link is invalid, expired or already used, so the page can say
+so; the tokens are unguessable, so this reveals nothing about accounts. Each
+registration request keeps the password chosen with it, and verifying a link
+activates that password; using one link consumes the account's other pending
+links.
 
 Authenticator setup is available from the signed-in account panel. It requires
 the current password and session-bound CSRF protection. TOTP secrets are
 encrypted with AES-256-GCM before storage; accepted time steps cannot be reused.
 Successful setup displays ten one-time recovery codes, stored only as SHA-256
 digests. MFA login challenges expire after five minutes and accept either a
-valid TOTP code or an unused recovery code. Password recovery and verified
+valid TOTP code or an unused recovery code. An account accepts at most ten wrong
+codes in 15 minutes across all sign-in attempts (DEC-096). Password recovery and verified
 email changes invalidate pending MFA login challenges; password recovery does
 not disable MFA. The API provides MFA enrollment and login endpoints under
 `/api/v1/auth/mfa/` and `/api/v1/auth/login/mfa`.

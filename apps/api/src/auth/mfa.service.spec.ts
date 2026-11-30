@@ -1,4 +1,4 @@
-import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserAccountStatus } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
@@ -73,6 +73,7 @@ function createService(configuredKey: string | undefined = encryptionKey) {
     },
     mfaLoginChallenge: {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      findUnique: vi.fn().mockResolvedValue(null),
     },
     userSession: {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -87,6 +88,9 @@ function createService(configuredKey: string | undefined = encryptionKey) {
         credential ? { enabledAt: credential.enabledAt } : null,
       ),
     },
+    mfaLoginChallenge: {
+      findUnique: vi.fn().mockResolvedValue({ id: '44444444-4444-4444-8444-444444444444', userAccountId }),
+    },
     $transaction: vi.fn((operation) => operation(transaction)),
   } as unknown as PrismaService;
   const passwords = {
@@ -94,6 +98,8 @@ function createService(configuredKey: string | undefined = encryptionKey) {
   } as unknown as PasswordService;
   const rateLimit = {
     assertAllowed: vi.fn().mockResolvedValue(undefined),
+    assertFailuresBelow: vi.fn().mockResolvedValue(undefined),
+    recordFailure: vi.fn().mockResolvedValue(undefined),
   } as unknown as AuthRateLimitService;
   const audit = {
     record: vi.fn().mockResolvedValue(undefined),
@@ -117,6 +123,28 @@ function createService(configuredKey: string | undefined = encryptionKey) {
 }
 
 describe('MfaService', () => {
+  describe('account-wide MFA failure limit (DEC-096)', () => {
+    const challengeToken = 'C'.repeat(43);
+
+    it('refuses further codes once the account has 10 failures in 15 minutes, whatever the challenge', async () => {
+      const { prisma, rateLimit, service } = createService();
+      vi.mocked(rateLimit.assertFailuresBelow).mockRejectedValue(
+        new HttpException('Too many', HttpStatus.TOO_MANY_REQUESTS),
+      );
+      await expect(service.completeLoginChallenge(challengeToken, '123456', '127.0.0.1')).rejects.toMatchObject({
+        status: HttpStatus.TOO_MANY_REQUESTS,
+      });
+      expect(rateLimit.assertFailuresBelow).toHaveBeenCalledWith('mfa-failure', `account:${userAccountId}`, 10, 900);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('counts an invalid attempt against the account', async () => {
+      const { rateLimit, service } = createService();
+      await expect(service.completeLoginChallenge(challengeToken, '123456', '127.0.0.1')).resolves.toBeNull();
+      expect(rateLimit.recordFailure).toHaveBeenCalledWith('mfa-failure', `account:${userAccountId}`, 900);
+    });
+  });
+
   it('encrypts the TOTP secret and returns recovery codes only after verification', async () => {
     const { service, transaction, storedRecoveryCodes } = createService();
     const enrollment = await service.startEnrollment(

@@ -29,9 +29,11 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
   const email = `${randomUUID()}@registration-test.invalid`;
   const changedEmail = `${randomUUID()}@registration-change.test`;
   const networkAddress = `registration-test-${randomUUID()}`;
+  const verificationTokens: string[] = [];
   const emailService = {
     sendVerification: vi.fn().mockImplementation((_email: string, value: string) => {
       verificationToken = value;
+      verificationTokens.push(value);
       return Promise.resolve();
     }),
     sendPasswordRecovery: vi.fn().mockImplementation((_email: string, value: string) => {
@@ -110,6 +112,13 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
         `login:network:${networkAddress}`,
         `login-failure:email:${email}`,
         `login-failure:email:${changedEmail}`,
+        `login-failure:network:${networkAddress}`,
+        `verification-resend:email:${email}`,
+        ...(testAccountId ? [`mfa-failure:account:${testAccountId}`] : []),
+        ...verificationTokens.map(
+          (token) =>
+            `registration-complete:token:${createHash('sha256').update(token).digest('hex')}`,
+        ),
         `password-recovery-request:email:${email}`,
         `password-recovery-request:network:${networkAddress}`,
         `password-recovery-complete:network:${networkAddress}`,
@@ -199,16 +208,41 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       csrf,
       mfa,
       authenticationAudit,
+      service!,
     );
+    // DEC-095: the correct password before verification explains why and
+    // sends a fresh link carrying that password.
+    const firstToken = verificationToken!;
     await expect(
       authentication.login(
         email,
         'a sufficiently long registration password',
         networkAddress,
       ),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({
+      response: { code: 'EMAIL_NOT_VERIFIED', verificationEmailSent: true },
+    });
+    const resentToken = verificationToken!;
+    expect(resentToken).not.toBe(firstToken);
+    // A wrong password learns nothing.
+    await expect(
+      authentication.login(email, 'an entirely wrong long password', networkAddress),
+    ).rejects.toThrow('Invalid email or password.');
 
-    await service!.completeRegistration(verificationToken!, networkAddress);
+    // Registering again with another password issues its own link; the
+    // account keeps whichever password belongs to the link that is used.
+    await service!.register(email, 'a second different registration password', networkAddress);
+    const secondRegistrationToken = verificationToken!;
+    expect(secondRegistrationToken).not.toBe(resentToken);
+
+    await service!.completeRegistration(resentToken, networkAddress);
+    verificationToken = resentToken;
+    // Using one link consumes the others.
+    for (const unused of [firstToken, secondRegistrationToken]) {
+      await expect(service!.completeRegistration(unused, networkAddress)).rejects.toThrow(
+        'This link is invalid, has expired or has already been used.',
+      );
+    }
     const verifiedAccount = await prisma!.userAccount.findUnique({
       where: { email },
     });

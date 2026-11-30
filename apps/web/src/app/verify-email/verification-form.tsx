@@ -11,7 +11,10 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export function EmailVerificationForm() {
   const searchParams = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  // Read once: removing the token from the address bar below updates
+  // useSearchParams, so the token must not be re-read from it afterwards.
+  const [token] = useState(() => searchParams.get("token") ?? "");
+  const [linkUnusable, setLinkUnusable] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [verificationFinished, setVerificationFinished] = useState(false);
   const [message, setMessage] = useState("");
@@ -41,8 +44,12 @@ export function EmailVerificationForm() {
 
       if (response.ok) {
         setVerificationFinished(true);
+        setMessage("Your email is verified. You can sign in now.");
+      } else if (response.status === 400) {
+        setLinkUnusable(true);
+        setHasError(true);
         setMessage(
-          "If the verification link was valid, your email is verified. You can sign in now.",
+          "This link is invalid, has expired or has already been used. Sign in with your email and password and we will send you a new verification link.",
         );
       } else if (response.status === 429) {
         setHasError(true);
@@ -90,6 +97,15 @@ export function EmailVerificationForm() {
                     className="button button-primary login-submit"
                     href="/login"
                   >
+                    Go to sign in
+                  </Link>
+                </>
+              ) : linkUnusable ? (
+                <>
+                  <p className="login-status" id="verification-status" role="alert">
+                    {message}
+                  </p>
+                  <Link className="button button-primary login-submit" href="/login">
                     Go to sign in
                   </Link>
                 </>
