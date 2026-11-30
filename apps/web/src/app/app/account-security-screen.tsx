@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { BREACHED_PASSWORD_MESSAGE, PasswordHint, PASSWORD_MIN_LENGTH } from "@/components/password-hint";
 import { PasswordInput } from "@/components/password-input";
 import { signInPath } from "../auth-navigation";
@@ -11,7 +11,11 @@ import {
   changePassword,
   completeMfaEnrollment,
   formatSessionExpiry,
+  listSignedInDevices,
   requestEmailChange,
+  signOutDevice,
+  signOutOtherDevices,
+  type SignedInDevice,
   startMfaEnrollment,
   type AccountSession,
 } from "./account-session-api";
@@ -468,21 +472,124 @@ function TwoStepSection({ session }: { session: AccountSession }) {
   );
 }
 
-/* Session --------------------------------------------------------------- */
+/* Signed-in devices ----------------------------------------------------- */
 
-function SessionSection({ session }: { session: AccountSession }) {
+function relativeTime(value: string): string {
+  const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+  if (minutes < 2) return "Active now";
+  if (minutes < 60) return `Active ${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `Active ${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  return `Last active ${formatSessionExpiry(value)}`;
+}
+
+function DevicesSection({ session }: { session: AccountSession }) {
+  const [refresh, setRefresh] = useState(0);
+  const [state, setState] = useState<{ key: number; devices?: SignedInDevice[]; failed?: boolean } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const current = state?.key === refresh ? state : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void listSignedInDevices(controller.signal)
+      .then((devices) => {
+        if (!controller.signal.aborted) setState({ key: refresh, devices });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState({ key: refresh, failed: true });
+      });
+    return () => controller.abort();
+  }, [refresh]);
+
+  async function run(id: string, action: () => Promise<string>) {
+    setBusy(id);
+    setNotice(null);
+    try {
+      setNotice({ tone: "success", text: await action() });
+      setRefresh((value) => value + 1);
+    } catch (error) {
+      const status = accountErrorStatus(error);
+      setNotice({
+        tone: "error",
+        text:
+          status === 404
+            ? "That device was already signed out."
+            : commonError(status, "We could not sign that device out. Please try again."),
+      });
+      if (status === 404) setRefresh((value) => value + 1);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const devices = current?.devices ?? [];
+  const others = devices.filter((device) => !device.current);
+
   return (
-    <section aria-labelledby="security-session-title" className="workspace-panel workspace-security-section">
+    <section aria-labelledby="security-devices-title" className="workspace-panel workspace-security-section">
       <div className="workspace-panel-heading">
         <div>
-          <h2 id="security-session-title">This session</h2>
+          <h2 id="security-devices-title">Signed-in devices</h2>
           <p>
-            You stay signed in while you are active; after 30 minutes without activity you are signed out.
-            This session ends by {formatSessionExpiry(session.absoluteExpiresAt)} at the latest.
+            You are signed out after 30 minutes without activity, and every sign-in ends after 7 days.
+            Sign out any device you do not recognise, then change your password.
           </p>
         </div>
-        <SignOutButton className="workspace-select-button" />
+        {others.length > 1 ? (
+          <button
+            className="workspace-select-button"
+            disabled={busy !== null}
+            onClick={() =>
+              void run("others", async () => {
+                const count = await signOutOtherDevices(session.csrfToken);
+                return count === 1 ? "1 other device was signed out." : `${count} other devices were signed out.`;
+              })
+            }
+            type="button"
+          >
+            Sign out all other devices
+          </button>
+        ) : null}
       </div>
+      {!current ? (
+        <p className="workspace-loading" role="status">Loading devices…</p>
+      ) : current.failed ? (
+        <p className="workspace-inline-notice" role="alert">We could not load your devices.</p>
+      ) : (
+        <ul aria-label="Signed-in devices" className="security-device-list">
+          {devices.map((device) => (
+            <li key={device.id}>
+              <div>
+                <strong>{device.deviceLabel ?? "Unknown device"}</strong>
+                <small>
+                  {device.current ? "This device" : relativeTime(device.lastActiveAt)} · Signed in{" "}
+                  {formatSessionExpiry(device.signedInAt)}
+                </small>
+              </div>
+              {device.current ? (
+                <SignOutButton className="workspace-select-button" />
+              ) : (
+                <button
+                  className="workspace-select-button"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void run(device.id, async () => {
+                      await signOutDevice(session.csrfToken, device.id);
+                      return `${device.deviceLabel ?? "The device"} was signed out.`;
+                    })
+                  }
+                  type="button"
+                >
+                  {busy === device.id ? "Signing out…" : "Sign out"}
+                  <span className="visually-hidden"> {device.deviceLabel ?? "unknown device"}</span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <NoticeLine id="security-devices-notice" notice={notice} />
     </section>
   );
 }
@@ -504,7 +611,7 @@ export function AccountSecurityScreen() {
           <EmailSection session={session} />
           <PasswordSection session={session} />
           <TwoStepSection session={session} />
-          <SessionSection session={session} />
+          <DevicesSection session={session} />
         </div>
       ) : null}
     </>

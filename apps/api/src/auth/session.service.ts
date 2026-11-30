@@ -49,6 +49,7 @@ export class SessionService {
   async createSession(
     userAccountId: string,
     policy: SessionLifetimePolicy,
+    deviceLabel: string | null = null,
   ): Promise<CreatedSession> {
     validateLifetimePolicy(policy);
 
@@ -88,6 +89,7 @@ export class SessionService {
         lastUsedAt: now,
         idleExpiresAt,
         absoluteExpiresAt,
+        deviceLabel: deviceLabel?.slice(0, 80) ?? null,
       },
       select: {
         id: true,

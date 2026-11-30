@@ -134,6 +134,45 @@ export async function changePassword(
   return { otherSessionsSignedOut: count };
 }
 
+export type SignedInDevice = {
+  id: string;
+  deviceLabel: string | null;
+  signedInAt: string;
+  lastActiveAt: string;
+  current: boolean;
+};
+
+export async function listSignedInDevices(signal: AbortSignal): Promise<SignedInDevice[]> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/sessions`, {
+    credentials: "include",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) throw new AccountSessionApiError(response.status);
+  const value: unknown = await response.json();
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new Error("The device list response was invalid.");
+  }
+  return value.items.filter(
+    (item): item is SignedInDevice =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      (item.deviceLabel === null || typeof item.deviceLabel === "string") &&
+      isValidDate(item.signedInAt) &&
+      isValidDate(item.lastActiveAt) &&
+      typeof item.current === "boolean",
+  );
+}
+
+export async function signOutDevice(csrfToken: string, sessionId: string): Promise<void> {
+  await postAccount(`sessions/${encodeURIComponent(sessionId)}/revoke`, csrfToken);
+}
+
+export async function signOutOtherDevices(csrfToken: string): Promise<number> {
+  const value = await postAccount("sessions/revoke-others", csrfToken);
+  return isRecord(value) && Number.isSafeInteger(value.signedOut) ? (value.signedOut as number) : 0;
+}
+
 /** The status of a failed account request, or 0 for a network/parse failure. */
 export function accountErrorStatus(error: unknown): number {
   return error instanceof AccountSessionApiError ? error.status : 0;

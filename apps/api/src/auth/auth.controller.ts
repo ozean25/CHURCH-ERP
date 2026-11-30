@@ -5,6 +5,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -15,7 +17,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CookieOptions, Request, Response } from 'express';
+import { AccountSessionsService } from './account-sessions.service';
 import { AuthenticationService } from './authentication.service';
+import { describeDevice } from './device-label';
 import { CSRF_COOKIE_NAME, CsrfGuard } from './csrf.guard';
 import { CsrfService } from './csrf.service';
 import { EmailChangeService } from './email-change.service';
@@ -64,6 +68,7 @@ export class AuthController {
     private readonly passwordRecovery: PasswordRecoveryService,
     private readonly emailChange: EmailChangeService,
     private readonly passwordChange: PasswordChangeService,
+    private readonly accountSessions: AccountSessionsService,
     private readonly csrf: CsrfService,
     private readonly config: ConfigService,
   ) {}
@@ -206,6 +211,7 @@ export class AuthController {
       body.email,
       body.password,
       this.getNetworkAddress(request),
+      describeDevice(request.header('user-agent')),
     );
     if ('mfaRequired' in session) {
       return session;
@@ -235,6 +241,7 @@ export class AuthController {
       body.challengeToken,
       body.code,
       this.getNetworkAddress(request),
+      describeDevice(request.header('user-agent')),
     );
     const csrfToken = this.csrf.createToken(session.token);
     this.setSessionCookies(
@@ -301,6 +308,32 @@ export class AuthController {
       idleExpiresAt: session.idleExpiresAt,
       absoluteExpiresAt: session.absoluteExpiresAt,
     };
+  }
+
+  @Get('sessions')
+  @UseGuards(SessionAuthGuard)
+  async listSessions(@Req() request: AuthenticatedRequest) {
+    const session = request.authenticatedSession!;
+    return { items: await this.accountSessions.list(session.userAccountId, session.id) };
+  }
+
+  @Post('sessions/revoke-others')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async revokeOtherSessions(@Req() request: AuthenticatedRequest) {
+    const session = request.authenticatedSession!;
+    return { signedOut: await this.accountSessions.revokeOthers(session.userAccountId, session.id) };
+  }
+
+  @Post('sessions/:sessionId/revoke')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async revokeSession(
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<void> {
+    const session = request.authenticatedSession!;
+    await this.accountSessions.revoke(session.userAccountId, session.id, sessionId);
   }
 
   @Post('logout')
