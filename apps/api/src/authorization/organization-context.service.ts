@@ -10,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 import { OrganizationContext } from './organization-context';
 import {
   MEMBER_SELF_PERMISSIONS,
+  Permission,
   permissionsForRole,
   roleRequiresMfa,
   rolesWithOrganizationAccess,
@@ -19,6 +20,22 @@ export const ORGANIZATION_ACCESS_DENIED_MESSAGE =
   'Organization access is not authorized.';
 export const PRIVILEGED_MFA_REQUIRED_MESSAGE =
   'Privileged organization access requires MFA enrollment.';
+
+const AVAILABLE_ORGANIZATION_SELECT = {
+  id: true,
+  tenantId: true,
+  name: true,
+  type: true,
+  status: true,
+  timezone: true,
+} satisfies Prisma.OrganizationSelect;
+
+type AvailableOrganization = Prisma.OrganizationGetPayload<{
+  select: typeof AVAILABLE_ORGANIZATION_SELECT;
+}> & {
+  role: OrganizationRole;
+  permissions: Permission[];
+};
 
 /**
  * Resolves the caller's authority in a selected organization. This is the
@@ -57,9 +74,8 @@ export class OrganizationContextService {
   }
 
   async listAvailableOrganizations(userAccountId: string) {
-    const [assignments, mfaCredential] = await this.prisma.withUserAccount(
-      userAccountId,
-      (transaction) =>
+    const [assignments, mfaCredential, personLink] =
+      await this.prisma.withUserAccount(userAccountId, (transaction) =>
         Promise.all([
           transaction.organizationAssignment.findMany({
             where: {
@@ -73,10 +89,14 @@ export class OrganizationContextService {
             where: { userAccountId },
             select: { enabledAt: true },
           }),
+          transaction.accountPersonLink.findFirst({
+            where: { userAccountId },
+            select: { tenantId: true, personId: true },
+          }),
         ]),
-    );
+      );
 
-    const available = [];
+    const available: AvailableOrganization[] = [];
     for (const assignment of assignments) {
       if (roleRequiresMfa(assignment.role) && !mfaCredential?.enabledAt) {
         continue;
@@ -106,14 +126,7 @@ export class OrganizationContextService {
               status: OrganizationStatus.ACTIVE,
               tenant: { status: TenantStatus.ACTIVE },
             },
-            select: {
-              id: true,
-              tenantId: true,
-              name: true,
-              type: true,
-              status: true,
-              timezone: true,
-            },
+            select: AVAILABLE_ORGANIZATION_SELECT,
           });
         },
       );
@@ -127,7 +140,74 @@ export class OrganizationContextService {
       }
     }
 
+    if (personLink) {
+      // resolve() prefers a permission-granting assignment and never falls
+      // back to self-service for it (for example a privileged role without
+      // MFA), so those organizations are not offered as member contexts.
+      const staffOrganizationIds = new Set(
+        assignments.map(({ organizationId }) => organizationId),
+      );
+      const memberOrganizations = await this.listMemberSelfOrganizations(
+        userAccountId,
+        personLink.tenantId,
+        personLink.personId,
+      );
+      for (const organization of memberOrganizations) {
+        if (!staffOrganizationIds.has(organization.id)) {
+          available.push({
+            ...organization,
+            role: OrganizationRole.MEMBER,
+            permissions: [...MEMBER_SELF_PERMISSIONS],
+          });
+        }
+      }
+    }
+
     return available.sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  /**
+   * Active organizations where the linked person holds a non-rejected
+   * membership â€” the same condition resolve() applies to member self-service.
+   * Uses the memberships_linked_person_listing RLS policy.
+   */
+  private listMemberSelfOrganizations(
+    userAccountId: string,
+    tenantId: string,
+    personId: string,
+  ) {
+    return this.prisma.withTenantAndUserAccount(
+      tenantId,
+      userAccountId,
+      async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT set_config('app.linked_person_id', ${personId}, true)
+        `;
+        await transaction.$queryRaw`
+          SELECT set_config('app.member_self_listing', 'true', true)
+        `;
+        const memberships = await transaction.membership.findMany({
+          where: {
+            tenantId,
+            personId,
+            status: { not: MembershipStatus.REJECTED },
+          },
+          select: { organizationId: true },
+        });
+        if (memberships.length === 0) {
+          return [];
+        }
+        return transaction.organization.findMany({
+          where: {
+            id: { in: memberships.map(({ organizationId }) => organizationId) },
+            tenantId,
+            status: OrganizationStatus.ACTIVE,
+            tenant: { status: TenantStatus.ACTIVE },
+          },
+          select: AVAILABLE_ORGANIZATION_SELECT,
+        });
+      },
+    );
   }
 
   /** Organization identity for an already-resolved context. */

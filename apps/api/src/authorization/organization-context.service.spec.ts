@@ -20,12 +20,13 @@ const personId = '44444444-4444-4444-8444-444444444444';
 function createHarness() {
   const transaction = {
     organizationAssignment: { findFirst: vi.fn(), findMany: vi.fn() },
-    organization: { findFirst: vi.fn() },
+    organization: { findFirst: vi.fn(), findMany: vi.fn() },
     mfaCredential: {
       findUnique: vi.fn().mockResolvedValue({ enabledAt: new Date() }),
     },
     accountPersonLink: { findFirst: vi.fn() },
-    membership: { findFirst: vi.fn() },
+    membership: { findFirst: vi.fn(), findMany: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([]),
   };
   const run = async <T>(
     operation: (client: Prisma.TransactionClient) => Promise<T>,
@@ -263,5 +264,85 @@ describe('OrganizationContextService.listAvailableOrganizations', () => {
 
     expect(available.map(({ id }) => id)).toEqual(['org-b']);
     expect(harness.transaction.organization.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists member self-service organizations from the linked person', async () => {
+    const harness = createHarness();
+    harness.transaction.organizationAssignment.findMany.mockResolvedValue([]);
+    harness.transaction.accountPersonLink.findFirst.mockResolvedValue({
+      tenantId,
+      personId,
+    });
+    harness.transaction.membership.findMany.mockResolvedValue([
+      { organizationId: 'org-m' },
+    ]);
+    harness.transaction.organization.findMany.mockResolvedValue([
+      organization('org-m', 'Member church'),
+    ]);
+
+    const available = await harness.service.listAvailableOrganizations(userAccountId);
+
+    expect(available).toEqual([
+      {
+        ...organization('org-m', 'Member church'),
+        role: OrganizationRole.MEMBER,
+        permissions: [...MEMBER_SELF_PERMISSIONS],
+      },
+    ]);
+    expect(harness.prisma.withTenantAndUserAccount).toHaveBeenCalledWith(
+      tenantId,
+      userAccountId,
+      expect.any(Function),
+    );
+    // The listing must be scoped to the linked person and exclude rejections,
+    // matching resolve()'s member self-service condition.
+    expect(harness.transaction.membership.findMany).toHaveBeenCalledWith({
+      where: { tenantId, personId, status: { not: 'REJECTED' } },
+      select: { organizationId: true },
+    });
+    expect(harness.transaction.$queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not offer a member entry where a permission-granting assignment exists', async () => {
+    const harness = createHarness();
+    // Privileged assignment without MFA: resolve() denies it and never falls
+    // back to self-service, so the organization must not be listed at all.
+    harness.transaction.organizationAssignment.findMany.mockResolvedValue([
+      { organizationId: 'org-a', tenantId, role: OrganizationRole.PASTOR_CHURCH_LEADER },
+    ]);
+    harness.transaction.mfaCredential.findUnique.mockResolvedValue(null);
+    harness.transaction.accountPersonLink.findFirst.mockResolvedValue({
+      tenantId,
+      personId,
+    });
+    harness.transaction.membership.findMany.mockResolvedValue([
+      { organizationId: 'org-a' },
+      { organizationId: 'org-m' },
+    ]);
+    harness.transaction.organization.findMany.mockResolvedValue([
+      organization('org-a', 'Alpha'),
+      organization('org-m', 'Member church'),
+    ]);
+
+    const available = await harness.service.listAvailableOrganizations(userAccountId);
+
+    expect(available.map(({ id, role }) => [id, role])).toEqual([
+      ['org-m', OrganizationRole.MEMBER],
+    ]);
+  });
+
+  it('skips the membership lookup when the person has no memberships', async () => {
+    const harness = createHarness();
+    harness.transaction.organizationAssignment.findMany.mockResolvedValue([]);
+    harness.transaction.accountPersonLink.findFirst.mockResolvedValue({
+      tenantId,
+      personId,
+    });
+    harness.transaction.membership.findMany.mockResolvedValue([]);
+
+    await expect(
+      harness.service.listAvailableOrganizations(userAccountId),
+    ).resolves.toEqual([]);
+    expect(harness.transaction.organization.findMany).not.toHaveBeenCalled();
   });
 });

@@ -145,7 +145,9 @@ declaration is denied, and a unit test fails if one is missing.
 
 `GET /api/v1/tenants/available-organizations` lists active organizations in
 which the signed-in account holds an active assignment that grants at least
-one permission, with the role and its permissions. Select an organization with
+one permission, plus organizations where the account's linked person has a
+non-rejected membership (member self-service), each with the role and its
+permissions. Select an organization with
 the `x-organization-id` header. The API derives tenant context from the
 verified assignment, or from an explicit account/person link for member
 self-service. It never trusts a client-supplied tenant ID.
