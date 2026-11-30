@@ -1016,8 +1016,13 @@ Member records (migrations `20261130160000_member_records` and
   whitespace (expression index; not expressible in Prisma).
 - `membership_history` is append-only for the application (SELECT and INSERT
   only), readable within the selected organization, written only by a
-  secretary as themselves; status changes and corrections require a 3–500
-  character reason, and a correction must record a non-empty object of changes.
+  secretary as themselves; lifecycle status changes and corrections require a
+  3–500 character reason, and a correction must record a non-empty object of
+  changes. Workflow decisions out of the pending states (verify, approve,
+  reject) are recorded without a reason (migration
+  `20261130170000_membership_history_workflow_decisions`); they are also
+  audited. Self-service request submission is recorded in the audit trail, not
+  in membership history.
 
 # 9. Uniqueness, Indexing and Performance
 

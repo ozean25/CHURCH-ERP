@@ -39,6 +39,10 @@ All application routes are prefixed with `/api/v1`. The auth routes apply DTO va
 | Tenant | DELETE | `/api/v1/tenants/current/assignments/:assignmentId` | UUID, `X-Organization-ID`, session, CSRF; `organization.assignment.revoke` | `{ id, userAccountId, role, revokedAt }`. 403 self, 404 not found, 409 last administrator |
 | Members | GET | `/api/v1/members` | `ListMembersQueryDto` and `X-Organization-ID` | Paginated member list |
 | Members | GET | `/api/v1/members/:memberId` | UUID path parameter and `X-Organization-ID` | Member record |
+| Members | POST | `/api/v1/members` | `CreateMemberDto`, `X-Organization-ID`, session, CSRF; `member.create` | Member (`PENDING_APPROVAL`); 201. 400 invalid date, 409 duplicate membership number |
+| Members | PATCH | `/api/v1/members/:memberId` | `CorrectMemberDto` (fields + required `reason`), CSRF; `member.update` | Member. 400 no change, 404, 409 duplicate number or transferred/rejected |
+| Members | POST | `/api/v1/members/:memberId/status` | `ChangeMemberStatusDto` (`status`, `reason`), CSRF; `membership.status.manage` | Member. 404, 409 disallowed move, concurrent change, or active elsewhere |
+| Members | GET | `/api/v1/members/:memberId/history` | `X-Organization-ID`; `membership.history.read` | `{ items: HistoryEntry[] }` newest first |
 | Dashboard | GET | `/api/v1/dashboard/summary` | `X-Organization-ID` and authenticated session | `DashboardSummary` |
 | Membership requests | GET | `/api/v1/membership-requests/organizations` | `ListRequestableOrganizationsQueryDto` and authenticated session | Paginated `RequestableOrganization` list; only active organization ID, name, and type |
 | Membership requests | POST | `/api/v1/membership-requests` | `CreateMembershipRequestDto`, session cookie, and CSRF header | `MembershipRequest` response; 201 |
