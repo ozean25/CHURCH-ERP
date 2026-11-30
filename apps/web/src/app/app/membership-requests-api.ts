@@ -25,6 +25,8 @@ export type MembershipRequest = {
   organizationId: string;
   organizationName?: string;
   status: MembershipRequestStatus;
+  /** STAFF_ADDED: added by a Membership Secretary (DEC-087). */
+  source?: "SELF_SERVICE" | "STAFF_ADDED";
   submittedAt: string;
   joinedAt: string | null;
   person: {
@@ -93,6 +95,9 @@ function parseMembershipRequest(value: unknown): MembershipRequest {
       ? { organizationName: value.organizationName }
       : {}),
     status: value.status,
+    ...(value.source === "SELF_SERVICE" || value.source === "STAFF_ADDED"
+      ? { source: value.source }
+      : {}),
     submittedAt: value.submittedAt,
     joinedAt: value.joinedAt,
     person: {
@@ -361,7 +366,7 @@ export function membershipRequestError(error: unknown): string {
     return "Your sign-in has ended. Sign in again to continue.";
   }
   if (error.status === 403) {
-    return "Your account is not authorized for this membership request operation.";
+    return "Your account is not authorized for this operation. You cannot decide a request you submitted or a member you added; another Membership Secretary must review it.";
   }
   if (error.status === 404) {
     return "This membership request or organization is no longer available.";

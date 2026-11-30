@@ -7,6 +7,7 @@ export const MEMBER_STATUSES = [
   "TRANSFER_PENDING",
   "TRANSFERRED",
   "INACTIVE",
+  "TERMINATED",
   "REJECTED",
 ] as const;
 
@@ -211,4 +212,161 @@ export function memberRequestError(error: unknown): string {
     return "The member request was invalid. Review your filters and try again.";
   }
   return "We could not load member information. Please try again.";
+}
+
+/* Member record management (DEC-087 to DEC-090). */
+
+export type MemberHistoryEntry = {
+  id: string;
+  event: "CREATED" | "STATUS_CHANGED" | "CORRECTED";
+  fromStatus: MemberStatus | null;
+  toStatus: MemberStatus | null;
+  changes: Record<string, { from: string | null; to: string | null }> | null;
+  reason: string | null;
+  occurredAt: string;
+  actorEmail: string | null;
+};
+
+export type MemberInput = {
+  givenName: string;
+  middleName: string | null;
+  familyName: string | null;
+  membershipNumber: string | null;
+  joinedOn: string | null;
+};
+
+/** Lifecycle moves a Membership Secretary may make; mirrors the API table. */
+export const MEMBER_STATUS_TRANSITIONS: Partial<Record<MemberStatus, MemberStatus[]>> = {
+  ACTIVE: ["INACTIVE", "TERMINATED"],
+  INACTIVE: ["ACTIVE", "TERMINATED"],
+};
+
+export const SIGNED_OUT_MESSAGE = "Your sign-in has ended. Sign in again to continue.";
+
+async function getCsrfToken(): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/session`, {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) throw new MemberApiError(response.status);
+  const value: unknown = await response.json();
+  if (!isRecord(value) || typeof value.csrfToken !== "string") {
+    throw new Error("The sign-in response did not contain a valid CSRF token.");
+  }
+  return value.csrfToken;
+}
+
+async function sendMemberMutation(
+  organizationId: string,
+  method: "POST" | "PATCH",
+  path: string,
+  body: Record<string, unknown>,
+): Promise<MemberRecord> {
+  const csrfToken = await getCsrfToken();
+  const response = await fetch(`${API_BASE_URL}/api/v1/members${path}`, {
+    method,
+    credentials: "include",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+      "X-Organization-ID": organizationId,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new MemberApiError(response.status);
+  return parseMember(await response.json());
+}
+
+export function createMember(organizationId: string, input: MemberInput) {
+  return sendMemberMutation(organizationId, "POST", "", input);
+}
+
+/** Send only changed fields; null clears an optional field. */
+export function correctMember(
+  organizationId: string,
+  memberId: string,
+  changes: Partial<MemberInput>,
+  reason: string,
+) {
+  return sendMemberMutation(organizationId, "PATCH", `/${encodeURIComponent(memberId)}`, {
+    ...changes,
+    reason,
+  });
+}
+
+export function changeMemberStatus(
+  organizationId: string,
+  memberId: string,
+  status: MemberStatus,
+  reason: string,
+) {
+  return sendMemberMutation(organizationId, "POST", `/${encodeURIComponent(memberId)}/status`, {
+    status,
+    reason,
+  });
+}
+
+function parseHistoryEntry(value: unknown): MemberHistoryEntry {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    (value.event !== "CREATED" && value.event !== "STATUS_CHANGED" && value.event !== "CORRECTED") ||
+    (value.fromStatus !== null && !isMemberStatus(value.fromStatus)) ||
+    (value.toStatus !== null && !isMemberStatus(value.toStatus)) ||
+    (value.reason !== null && typeof value.reason !== "string") ||
+    typeof value.occurredAt !== "string" ||
+    (value.actorEmail !== null && typeof value.actorEmail !== "string") ||
+    (value.changes !== null && !isRecord(value.changes))
+  ) {
+    throw new Error("The membership history response was invalid.");
+  }
+  return value as unknown as MemberHistoryEntry;
+}
+
+export async function getMemberHistory(
+  organizationId: string,
+  memberId: string,
+  signal: AbortSignal,
+): Promise<MemberHistoryEntry[]> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/members/${encodeURIComponent(memberId)}/history`,
+    {
+      credentials: "include",
+      cache: "no-store",
+      headers: { "X-Organization-ID": organizationId },
+      signal,
+    },
+  );
+  if (!response.ok) throw new MemberApiError(response.status);
+  const value: unknown = await response.json();
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new Error("The membership history response was invalid.");
+  }
+  return value.items.map(parseHistoryEntry);
+}
+
+/** Messages for member record changes, by API outcome. */
+export function memberChangeError(error: unknown, action: "add" | "correct" | "status"): string {
+  if (!(error instanceof MemberApiError)) {
+    return "We could not save the change. Please try again.";
+  }
+  switch (error.status) {
+    case 400:
+      return action === "correct"
+        ? "Nothing was changed, or a value is invalid (dates cannot be in the future). Review the form and try again."
+        : "Some details are invalid. Dates must be real dates and not in the future.";
+    case 401:
+      return SIGNED_OUT_MESSAGE;
+    case 403:
+      return "Your role does not allow this change to member records.";
+    case 404:
+      return "This member record is no longer available.";
+    case 409:
+      return action === "status"
+        ? "This change is not possible now. The membership may have changed, the move may not be allowed from its current status, or the person may already be active in another branch of this church. Refresh and try again."
+        : "Another member in this organization already has that membership number, or the record can no longer be changed.";
+    default:
+      return "We could not save the change. Please try again.";
+  }
 }

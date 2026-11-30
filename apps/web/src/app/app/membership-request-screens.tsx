@@ -66,6 +66,9 @@ function RequestTable({
                 >
                   <strong>{request.person.displayName}</strong>
                 </Link>
+                {request.source === "STAFF_ADDED" ? (
+                  <small className="request-source-label"> · Added by staff</small>
+                ) : null}
               </td>
               {showOrganization ? (
                 <td>{request.organizationName ?? "Current organization"}</td>
@@ -765,7 +768,8 @@ export function MembershipRequestRecordScreen({
           <p className="workspace-eyebrow">PEOPLE · MEMBERSHIP REQUEST</p>
           <h1>{request.person.displayName}</h1>
           <p className="workspace-page-description">
-            {request.organizationName ?? "Current organization"} · Submitted{" "}
+            {request.organizationName ?? "Current organization"} ·{" "}
+            {request.source === "STAFF_ADDED" ? "Added by staff" : "Submitted"}{" "}
             {membershipRequestDate(request.submittedAt)}
           </p>
         </div>

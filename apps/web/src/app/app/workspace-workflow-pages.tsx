@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MemberCreateScreen } from "./member-create-screen";
 import { MemberRecordScreen } from "./member-record-screen";
 import {
   MembershipRequestFormScreen,
@@ -31,23 +32,6 @@ type FormDefinition = {
 };
 
 const forms: Record<string, FormDefinition> = {
-  members: {
-    eyebrow: "PEOPLE · MEMBER DIRECTORY",
-    title: "Add a member",
-    intro: "A preview of an authorized membership record form.",
-    warning: "This form is a design preview. No personal information is transmitted or saved.",
-    groups: ["Personal details", "Contact details", "Membership details"],
-    fields: [
-      { label: "Given name", name: "givenName", required: true },
-      { label: "Family name", name: "familyName", required: true },
-      { label: "Date of birth", name: "dateOfBirth", type: "date", help: "Include only if required by the approved membership policy." },
-      { label: "Email address", name: "email", type: "email" },
-      { label: "Phone number", name: "phone", type: "tel", help: "Include the country code when known." },
-      { label: "Congregation", name: "congregation", type: "select", options: ["Choose a congregation", "Central congregation", "North congregation", "East congregation"], required: true },
-      { label: "Membership number", name: "membershipNumber", help: "Optional church-specific identifier." },
-      { label: "Membership status", name: "membershipStatus", type: "select", options: ["Pending review", "Active"] },
-    ],
-  },
   attendance: {
     eyebrow: "ACTIVITIES · ATTENDANCE",
     title: "Record attendance",
@@ -173,13 +157,6 @@ const forms: Record<string, FormDefinition> = {
 };
 
 const details: Record<string, { title: string; subtitle: string; status: string; entries: [string, string][]; history: [string, string, string][] }> = {
-  members: {
-    title: "Sample member 01",
-    subtitle: "Member reference MEM-1048 · synthetic example",
-    status: "Active preview",
-    entries: [["Membership ID", "MEM-1048"], ["Congregation", "Central congregation"], ["Membership status", "Active"], ["Joined", "12 October 2026"], ["Contact", "Not connected in preview"]],
-    history: [["12 Oct 2026", "Membership recorded", "Sample event - no audit record exists"], ["08 Oct 2026", "Request reviewed", "Illustrative history only"]],
-  },
   events: {
     title: "Community gathering",
     subtitle: "Event preview · synthetic example",
@@ -239,7 +216,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
 };
 
 const formGroups: Record<string, number[]> = {
-  members: [0, 3, 5],
   attendance: [0, 2],
   events: [0, 2, 5],
   ministries: [0, 2],
@@ -300,6 +276,7 @@ function TextField({ field }: { field: Field }) {
 }
 
 export function WorkspaceFormScreen({ section }: { section: string }) {
+  if (section === "members") return <MemberCreateScreen />;
   if (section === "requests") return <MembershipRequestFormScreen />;
   if (section === "transfers") return <MembershipTransferFormScreen />;
   const definition = forms[section];

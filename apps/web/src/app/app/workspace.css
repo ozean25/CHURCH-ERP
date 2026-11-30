@@ -3237,3 +3237,15 @@
   }
 }
 
+
+/* Member record management. */
+.member-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.request-source-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
