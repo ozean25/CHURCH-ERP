@@ -18,14 +18,11 @@ export const ORGANIZATION_ROLE_PERMISSIONS: Record<
   OrganizationRole,
   readonly OrganizationPermission[]
 > = {
-  [OrganizationRole.ORGANIZATION_ADMINISTRATOR]: [
-    ORGANIZATION_PERMISSION.READ,
-    ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
-    ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
-    ORGANIZATION_PERMISSION.ASSIGNMENT_UPDATE,
-    ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
-    ORGANIZATION_PERMISSION.ROLE_MANAGE,
-  ],
+  // Assignment administration permissions are intentionally withheld: the
+  // runtime database role has SELECT-only access to organization_assignments
+  // and RLS limits rows to the caller's own assignment. Grant them only after
+  // the supporting migration, policies and integration tests exist.
+  [OrganizationRole.ORGANIZATION_ADMINISTRATOR]: [ORGANIZATION_PERMISSION.READ],
   [OrganizationRole.PASTOR_CHURCH_LEADER]: [ORGANIZATION_PERMISSION.READ],
   [OrganizationRole.MEMBERSHIP_SECRETARY]: [],
   [OrganizationRole.TREASURER]: [],
