@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AttendanceRecordScreen, AttendanceSessionScreen } from "./attendance-screens";
 import { MemberCreateScreen } from "./member-create-screen";
 import { MemberRecordScreen } from "./member-record-screen";
 import {
@@ -32,21 +33,6 @@ type FormDefinition = {
 };
 
 const forms: Record<string, FormDefinition> = {
-  attendance: {
-    eyebrow: "ACTIVITIES · ATTENDANCE",
-    title: "Record attendance",
-    intro: "A preview of a gathering-level attendance record.",
-    warning: "No attendance is recorded. Confirm what is counted and who may record or correct attendance before integration.",
-    groups: ["Gathering details", "Attendance summary"],
-    fields: [
-      { label: "Gathering", name: "gathering", type: "select", options: ["Choose a gathering", "Sunday gathering", "Midweek fellowship"], required: true },
-      { label: "Date and time", name: "date", type: "datetime-local", required: true },
-      { label: "Congregation", name: "congregation", type: "select", options: ["Choose a congregation", "Central congregation"] },
-      { label: "Attendance total", name: "total", type: "number", required: true },
-      { label: "Visitors", name: "visitors", type: "number" },
-      { label: "Notes", name: "notes", type: "textarea", wide: true, help: "Do not enter names or personal details in this summary field." },
-    ],
-  },
   events: {
     eyebrow: "ACTIVITIES · EVENTS",
     title: "Create an event",
@@ -192,13 +178,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
     entries: [["Scope", "Requires authorized organization scope"], ["Calculation", "Definition pending approval"], ["Date range", "Not selected"], ["Export", "Disabled until permission and audit controls are ready"]],
     history: [["Report availability", "Not connected", "No records or files were generated"]],
   },
-  attendance: {
-    title: "Sunday gathering",
-    subtitle: "Attendance record preview · synthetic example",
-    status: "Preview only",
-    entries: [["Date", "08 November 2026"], ["Gathering", "Sunday gathering"], ["Congregation", "Central congregation"], ["Attendance total", "432 (illustrative)"], ["Corrections", "No correction history connected"]],
-    history: [["08 Nov 2026", "Summary entered", "Synthetic preview event"]],
-  },
   subscription: {
     title: "Subscription SUB-0881",
     subtitle: "Subscription detail · synthetic example",
@@ -216,7 +195,6 @@ const details: Record<string, { title: string; subtitle: string; status: string;
 };
 
 const formGroups: Record<string, number[]> = {
-  attendance: [0, 2],
   events: [0, 2, 5],
   ministries: [0, 2],
   communications: [0, 2],
@@ -276,6 +254,7 @@ function TextField({ field }: { field: Field }) {
 }
 
 export function WorkspaceFormScreen({ section }: { section: string }) {
+  if (section === "attendance") return <AttendanceRecordScreen />;
   if (section === "members") return <MemberCreateScreen />;
   if (section === "requests") return <MembershipRequestFormScreen />;
   if (section === "transfers") return <MembershipTransferFormScreen />;
@@ -357,6 +336,9 @@ export function WorkspaceRecordScreen({
   section: string;
   recordId: string;
 }) {
+  if (section === "attendance") {
+    return <AttendanceSessionScreen sessionId={recordId} />;
+  }
   if (section === "members") {
     return <MemberRecordScreen memberId={recordId} />;
   }
