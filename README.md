@@ -236,6 +236,19 @@ npm run typecheck:api
 npm run build:api
 ```
 
+Browser tests use Playwright against the production web build. Install the
+browser once, then build and run:
+
+```powershell
+npx --workspace @church-erp/web playwright install chromium
+npm run build:web
+npm run test:e2e:web
+```
+
+The current browser specs stub the API at the network layer, so they verify UI
+behaviour for given server responses; API authorization is verified by the API
+unit and PostgreSQL integration suites.
+
 The PostgreSQL integration suite requires a dedicated `*_test` database with
 the migrations applied. `.\scripts\validate-local.ps1` configures the
 restricted `church_erp_runtime` URL for application tests and a separate
