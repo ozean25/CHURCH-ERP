@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -29,7 +30,7 @@ type ListState =
   | { key: string; status: "error"; message: string; notPermitted: boolean };
 
 function SignInLink({ message }: { message: string }) {
-  return message === SIGNED_OUT_MESSAGE ? <Link href="/login">Sign in</Link> : null;
+  return message === SIGNED_OUT_MESSAGE ? <SignInAgainLink /> : null;
 }
 
 export function AssignmentsScreen() {

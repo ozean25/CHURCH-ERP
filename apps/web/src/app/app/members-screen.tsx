@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -177,7 +178,7 @@ export function MembersScreen() {
               <strong>Could not load members</strong>
               <span>{error}</span>
               {error.startsWith("Your sign-in has ended") ? (
-                <Link href="/login">Sign in</Link>
+                <SignInAgainLink />
               ) : (
                 <button
                   className="workspace-select-button"

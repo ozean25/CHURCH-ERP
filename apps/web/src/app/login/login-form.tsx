@@ -1,69 +1,64 @@
 "use client";
 
-import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
-import { MfaEnrollment } from "./mfa-enrollment";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { PasswordInput } from "@/components/password-input";
+import { DEFAULT_SIGNED_IN_PATH, safeNextPath } from "../auth-navigation";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-type AuthenticatedAccount = {
-  id: string;
-  email: string;
-  emailVerified: boolean;
-  mfaEnabled: boolean;
-};
-
-type SessionResponse = {
-  account: AuthenticatedAccount;
-  csrfToken: string;
-  absoluteExpiresAt: string;
-};
-
 export function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // Read once: these come from the link that brought the person here.
+  const [destination] = useState(
+    () => safeNextPath(searchParams.get("next")) ?? DEFAULT_SIGNED_IN_PATH,
+  );
+  const [arrivalNotice] = useState(() =>
+    searchParams.get("reason") === "signed-out"
+      ? "You have been signed out."
+      : safeNextPath(searchParams.get("next"))
+        ? "Sign in to continue."
+        : "",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [loginChallenge, setLoginChallenge] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [account, setAccount] = useState<AuthenticatedAccount | null>(null);
-  const [csrfToken, setCsrfToken] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [hasError, setHasError] = useState(false);
+  const mfaInputRef = useRef<HTMLInputElement>(null);
 
+  // Someone already signed in goes straight on.
   useEffect(() => {
     let active = true;
     fetch(`${API_BASE_URL}/api/v1/auth/session`, {
       credentials: "include",
+      cache: "no-store",
     })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return (await response.json()) as SessionResponse;
-      })
-      .then((session) => {
-        if (active && session) {
-          setAccount(session.account);
-          setCsrfToken(session.csrfToken);
-        }
+      .then((response) => {
+        if (active && response.ok) router.replace(destination);
+        else if (active) setIsLoading(false);
       })
       .catch(() => {
-        if (active) {
-          setMessage(
-            "We could not check your sign-in status. You can still try signing in.",
-          );
-          setHasError(true);
-        }
-      })
-      .finally(() => {
         if (active) setIsLoading(false);
       });
-
     return () => {
       active = false;
     };
-  }, []);
+  }, [destination, router]);
+
+  useEffect(() => {
+    if (loginChallenge) mfaInputRef.current?.focus();
+  }, [loginChallenge]);
+
+  function fail(text: string) {
+    setHasError(true);
+    setMessage(text);
+  }
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,8 +75,7 @@ export function LoginForm() {
       });
 
       if (response.status === 401) {
-        setHasError(true);
-        setMessage("The email address or password is not correct.");
+        fail("The email address or password is not correct.");
         return;
       }
       if (response.status === 403) {
@@ -91,27 +85,23 @@ export function LoginForm() {
           verificationEmailSent?: boolean;
         } | null;
         if (body?.code === "EMAIL_NOT_VERIFIED") {
-          setHasError(true);
           setPassword("");
-          setMessage(
+          fail(
             body.verificationEmailSent
               ? "Your email address is not verified yet. We sent you a new verification link; open it, then sign in. Check your spam folder if it does not arrive."
               : "Your email address is not verified yet. Open the verification link we sent you, then sign in. If you cannot find it, wait a few minutes and sign in again to get a new one.",
           );
           return;
         }
-        setHasError(true);
-        setMessage("Sign-in is temporarily unavailable. Please try again later.");
+        fail("Sign-in is temporarily unavailable. Please try again later.");
         return;
       }
       if (response.status === 429) {
-        setHasError(true);
-        setMessage("Too many sign-in attempts. Please wait before trying again.");
+        fail("Too many sign-in attempts. Please wait a few minutes before trying again.");
         return;
       }
       if (!response.ok) {
-        setHasError(true);
-        setMessage("Sign-in is temporarily unavailable. Please try again later.");
+        fail("Sign-in is temporarily unavailable. Please try again later.");
         return;
       }
 
@@ -124,18 +114,16 @@ export function LoginForm() {
         setLoginChallenge(result.challengeToken);
         setPassword("");
         setMfaCode("");
-        setMessage("Enter an authenticator code or a one-time recovery code.");
+        setMessage("Enter the six-digit code from your authenticator app, or one of your recovery codes.");
         return;
       }
       if (!result.csrfToken) {
-        setHasError(true);
-        setMessage("Sign-in could not be confirmed. Please try again.");
+        fail("Sign-in could not be confirmed. Please try again.");
         return;
       }
-      await finishSignIn(result.csrfToken);
+      router.replace(destination);
     } catch {
-      setHasError(true);
-      setMessage("We could not reach the sign-in service. Please try again later.");
+      fail("We could not reach the sign-in service. Check your connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -154,198 +142,50 @@ export function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           challengeToken: loginChallenge,
-          code: mfaCode,
+          // Codes are often copied with spaces ("123 456").
+          code: mfaCode.trim().replace(/\s+/g, ""),
         }),
       });
       if (response.status === 401) {
-        setHasError(true);
-        setMessage("That authenticator or recovery code is not valid.");
+        fail("That code is not valid. Codes change every 30 seconds; try the current one.");
         return;
       }
       if (response.status === 429) {
-        setHasError(true);
-        setMessage("Too many verification attempts. Please wait before trying again.");
+        fail("Too many codes were tried. Please wait 15 minutes before trying again.");
         return;
       }
       if (!response.ok) {
-        setHasError(true);
-        setMessage("MFA verification is temporarily unavailable.");
+        fail("Verification is temporarily unavailable. Please try again later.");
         return;
       }
       const result = (await response.json()) as { csrfToken?: string };
       if (!result.csrfToken) {
-        setHasError(true);
-        setMessage("Sign-in could not be confirmed. Please try again.");
+        fail("Sign-in could not be confirmed. Please try again.");
         return;
       }
-      await finishSignIn(result.csrfToken);
+      router.replace(destination);
     } catch {
-      setHasError(true);
-      setMessage("We could not reach the sign-in service. Please try again later.");
+      fail("We could not reach the sign-in service. Check your connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  async function finishSignIn(token: string) {
-    setCsrfToken(token);
-    const sessionResponse = await fetch(
-      `${API_BASE_URL}/api/v1/auth/session`,
-      { credentials: "include" },
-    );
-    if (!sessionResponse.ok) {
-      setHasError(true);
-      setMessage("Sign-in could not be confirmed. Please try again.");
-      return;
-    }
-    const session = (await sessionResponse.json()) as SessionResponse;
-    setAccount(session.account);
-    setEmail(session.account.email);
-    setPassword("");
-    setMfaCode("");
-    setLoginChallenge("");
-    setMessage("You are signed in. Choose an authorized organization to continue.");
-  }
-
-  async function submitLogout() {
-    setIsSubmitting(true);
-    setMessage("");
-    setHasError(false);
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "X-CSRF-Token": csrfToken },
-      });
-      if (!response.ok) {
-        setHasError(true);
-        setMessage("We could not sign you out. Please try again.");
-        return;
-      }
-      setAccount(null);
-      setCsrfToken("");
-      setPassword("");
-      window.sessionStorage.removeItem("church-erp.activeOrganizationId");
-      setMessage("You have been signed out.");
-    } catch {
-      setHasError(true);
-      setMessage("We could not reach the sign-in service. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function submitEmailChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsSubmitting(true);
-    setMessage("");
-    setHasError(false);
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/v1/auth/email-change/request`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": csrfToken,
-          },
-          body: JSON.stringify({ newEmail, currentPassword: password }),
-        },
-      );
-      if (response.status === 401) {
-        setHasError(true);
-        setMessage("The current password is not correct.");
-      } else if (response.status === 429) {
-        setHasError(true);
-        setMessage("Too many requests. Please wait before trying again.");
-      } else if (!response.ok) {
-        setHasError(true);
-        setMessage("We could not request an email change. Please try again later.");
-      } else {
-        const result = (await response.json()) as { message: string };
-        setMessage(result.message);
-        setPassword("");
-      }
-    } catch {
-      setHasError(true);
-      setMessage("We could not reach the account service. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  if (account) {
-    return (
-      <>
-        <p className="login-intro">
-          Signed in as <strong>{account.email}</strong>.
-        </p>
-        <Link className="button button-primary login-submit" href="/organizations">
-          Open organization workspace
-        </Link>
-        <form
-          aria-describedby="email-change-status"
-          className="login-form"
-          onSubmit={submitEmailChange}
-        >
-          <label htmlFor="new-email">New email address</label>
-          <input
-            autoComplete="email"
-            disabled={isSubmitting}
-            id="new-email"
-            maxLength={254}
-            onChange={(event) => setNewEmail(event.target.value)}
-            required
-            type="email"
-            value={newEmail}
-          />
-          <label htmlFor="current-password">Current password</label>
-          <input
-            autoComplete="current-password"
-            disabled={isSubmitting}
-            id="current-password"
-            maxLength={256}
-            minLength={15}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            type="password"
-            value={password}
-          />
-          <button
-            className="button button-primary login-submit"
-            disabled={isSubmitting}
-            type="submit"
-          >
-            {isSubmitting ? "Sending…" : "Verify new email"}
-          </button>
-        </form>
-        <MfaEnrollment csrfToken={csrfToken} enabled={account.mfaEnabled} />
-        {message ? (
-          <p
-            className="login-status"
-            id="email-change-status"
-            role={hasError ? "alert" : "status"}
-          >
-            {message}
-          </p>
-        ) : null}
-        <button
-          className="button button-primary login-submit"
-          disabled={isSubmitting}
-          onClick={submitLogout}
-          type="button"
-        >
-          {isSubmitting ? "Signing out…" : "Sign out"}
-        </button>
-      </>
-    );
-  }
+  const status = message || arrivalNotice;
 
   return (
     <>
+      {status ? (
+        <p
+          className="login-status"
+          id="login-status"
+          role={hasError ? "alert" : "status"}
+        >
+          {status}
+        </p>
+      ) : null}
       <form
-        aria-describedby="login-status"
+        aria-describedby={status ? "login-status" : undefined}
         className="login-form"
         onSubmit={loginChallenge ? submitMfaLogin : submitLogin}
       >
@@ -354,17 +194,19 @@ export function LoginForm() {
             <label htmlFor="mfa-login-code">Authenticator or recovery code</label>
             <input
               autoComplete="one-time-code"
-              disabled={isLoading || isSubmitting}
+              disabled={isSubmitting}
               id="mfa-login-code"
               maxLength={40}
               onChange={(event) => setMfaCode(event.target.value)}
+              ref={mfaInputRef}
               required
+              spellCheck={false}
               type="text"
               value={mfaCode}
             />
             <button
               className="button button-primary login-submit"
-              disabled={isLoading || isSubmitting}
+              disabled={isSubmitting}
               type="submit"
             >
               {isSubmitting ? "Verifying…" : "Verify and sign in"}
@@ -376,37 +218,38 @@ export function LoginForm() {
                 setLoginChallenge("");
                 setMfaCode("");
                 setMessage("");
+                setHasError(false);
               }}
               type="button"
             >
-              Return to password sign-in
+              Use a different account
             </button>
           </>
         ) : (
           <>
             <label htmlFor="email">Email address</label>
             <input
-              autoComplete="email"
+              autoComplete="username"
               disabled={isLoading || isSubmitting}
               id="email"
+              inputMode="email"
               name="email"
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.org"
               required
+              spellCheck={false}
               type="email"
               value={email}
             />
             <label htmlFor="password">Password</label>
-            <input
+            <PasswordInput
               autoComplete="current-password"
               disabled={isLoading || isSubmitting}
               id="password"
               maxLength={256}
               name="password"
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
               required
-              type="password"
               value={password}
             />
             <button
@@ -423,15 +266,6 @@ export function LoginForm() {
           </>
         )}
       </form>
-      {message ? (
-        <p
-          className="login-status"
-          id="login-status"
-          role={hasError ? "alert" : "status"}
-        >
-          {message}
-        </p>
-      ) : null}
     </>
   );
 }

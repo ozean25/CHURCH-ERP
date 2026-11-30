@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -241,7 +242,7 @@ export function MembershipRequestsScreen() {
             <strong>Could not load your requests</strong>
             <span>{myError}</span>
             {myError.startsWith("Your sign-in has ended") ? (
-              <Link href="/login">Sign in</Link>
+              <SignInAgainLink />
             ) : (
               <button
                 className="workspace-select-button"
@@ -326,7 +327,7 @@ export function MembershipRequestsScreen() {
                   : ""}
               </span>
               {queueError.startsWith("Your sign-in has ended") ? (
-                <Link href="/login">Sign in</Link>
+                <SignInAgainLink />
               ) : !queueError.includes("not authorized") ? (
                 <button
                   className="workspace-select-button"
@@ -533,7 +534,7 @@ export function MembershipRequestFormScreen() {
                     ) ? (
                       <>
                         {" "}
-                        <Link href="/login">Sign in</Link>
+                        <SignInAgainLink />
                       </>
                     ) : null}
                   </small>
@@ -597,7 +598,7 @@ export function MembershipRequestFormScreen() {
               <strong>Request not submitted</strong>
               <span>{error}</span>
               {error.startsWith("Your sign-in has ended") ? (
-                <Link href="/login">Sign in</Link>
+                <SignInAgainLink />
               ) : null}
             </div>
           ) : null}
@@ -736,7 +737,7 @@ export function MembershipRequestRecordScreen({
           <strong>Request unavailable</strong>
           <span>{current.error}</span>
           {current.error.startsWith("Your sign-in has ended") ? (
-            <Link href="/login">Sign in</Link>
+            <SignInAgainLink />
           ) : (
             <button
               className="workspace-select-button"

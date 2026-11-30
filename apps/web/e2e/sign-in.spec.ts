@@ -41,3 +41,77 @@ test.describe("signing in", () => {
     await expect(page.getByRole("main").getByRole("alert")).toContainText("wait a few minutes and sign in again");
   });
 });
+
+const signedIn = { status: 200, body: { account: { email: "person@example.test", emailVerified: true, mfaEnabled: false }, csrfToken: "csrf", idleExpiresAt: "2026-12-01T10:30:00.000Z", absoluteExpiresAt: "2026-12-08T10:00:00.000Z" } };
+
+test.describe("arriving at and leaving sign-in", () => {
+  test("someone already signed in goes straight to where they were heading", async ({ page }) => {
+    await stubApi(page, {
+      "GET /api/v1/auth/session": signedIn,
+      "GET /api/v1/tenants/available-organizations": { status: 200, body: [] },
+    });
+    await page.goto("/login?next=%2Fapp%2Fprofile");
+    await expect(page).toHaveURL(/\/app\/profile$/);
+  });
+
+  test("a next address on another site is ignored", async ({ page }) => {
+    await stubApi(page, {
+      "GET /api/v1/auth/session": signedIn,
+      "GET /api/v1/tenants/available-organizations": { status: 200, body: [] },
+    });
+    await page.goto("/login?next=%2F%2Fevil.example%2F");
+    await expect(page).toHaveURL(/\/organizations$/);
+  });
+
+  test("signing in returns to the page that asked for it", async ({ page }) => {
+    await stubApi(page, {
+      "GET /api/v1/auth/session": [{ status: 401, body: {} }, signedIn],
+      "POST /api/v1/auth/login": { status: 200, body: { csrfToken: "csrf", expiresAt: "2026-12-08T10:00:00.000Z" } },
+      "GET /api/v1/tenants/available-organizations": { status: 200, body: [] },
+    });
+    await page.goto("/login?next=%2Fapp%2Fprofile");
+    await expect(page.getByRole("main").getByRole("status")).toHaveText("Sign in to continue.");
+    await page.getByLabel("Email address").fill("person@example.test");
+    await page.getByLabel("Password", { exact: true }).fill("a long enough password");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+  });
+
+  test("the password can be shown and hidden", async ({ page }) => {
+    await stubApi(page, { "GET /api/v1/auth/session": { status: 401, body: {} } });
+    await page.goto("/login");
+    const password = page.getByLabel("Password", { exact: true });
+    await password.fill("secret passphrase");
+    await expect(password).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Show password" }).click();
+    await expect(password).toHaveAttribute("type", "text");
+    await expect(page.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a signed-out visit to the workspace goes to sign-in and remembers the page", async ({ page }) => {
+    await stubApi(page, { "GET /api/v1/auth/session": { status: 401, body: {} } });
+    await page.goto("/app/profile");
+    await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Fprofile$/);
+  });
+
+  test("signing out from the workspace ends the session and forgets the organization", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!window.sessionStorage.getItem("seeded")) {
+        window.sessionStorage.setItem("seeded", "1");
+        window.sessionStorage.setItem("church-erp.activeOrganizationId", "22222222-2222-4222-8222-222222222222");
+      }
+    });
+    const api = await stubApi(page, {
+      "GET /api/v1/auth/session": [signedIn, signedIn, signedIn, { status: 401, body: {} }],
+      "GET /api/v1/tenants/available-organizations": { status: 200, body: [] },
+      "POST /api/v1/auth/logout": { status: 204 },
+    });
+    await page.goto("/app/profile");
+    await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login\?reason=signed-out$/);
+    await expect(page.getByRole("main").getByRole("status")).toHaveText("You have been signed out.");
+    const logout = api.requests.find(({ key }) => key === "POST /api/v1/auth/logout")!;
+    expect(logout.headers["x-csrf-token"]).toBe("csrf");
+    expect(await page.evaluate(() => window.sessionStorage.getItem("church-erp.activeOrganizationId"))).toBeNull();
+  });
+});

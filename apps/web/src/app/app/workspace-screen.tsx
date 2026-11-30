@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   AccountProfileScreen,
-  AccountSecurityScreen,
 } from "./account-session-screens";
 import {
   DashboardAccessDeniedError,
   getDashboardSummary,
   type DashboardSummary,
 } from "./dashboard-api";
+import { AccountSecurityScreen } from "./account-security-screen";
 import { AssignmentsScreen } from "./assignments-screen";
 import { AttendanceScreen } from "./attendance-screens";
 import { MembershipRequestsScreen } from "./membership-request-screens";

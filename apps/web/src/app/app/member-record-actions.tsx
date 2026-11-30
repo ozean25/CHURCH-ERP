@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { SignInAgainLink } from "./sign-in-again-link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   changeMemberStatus,
@@ -25,7 +25,7 @@ const ACTION_LABELS: Partial<Record<MemberStatus, string>> = {
 };
 
 function SignInLink({ message }: { message: string }) {
-  return message === SIGNED_OUT_MESSAGE ? <Link href="/login">Sign in</Link> : null;
+  return message === SIGNED_OUT_MESSAGE ? <SignInAgainLink /> : null;
 }
 
 /** DEC-089/DEC-090: status changes with a required reason and confirmation. */

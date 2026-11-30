@@ -303,8 +303,8 @@ export function OrganizationWorkspace() {
     <main className="organization-page">
       <header className="organization-header">
         <Brand />
-        <Link className="login-home-link" href="/login">
-          Account and sign-in
+        <Link className="login-home-link" href="/app/security">
+          Account security
         </Link>
       </header>
 
@@ -350,7 +350,7 @@ export function OrganizationWorkspace() {
             </span>
             <h2>Your sign-in has ended</h2>
             <p>Sign in again to view the organizations your account can access.</p>
-            <Link className="button button-primary" href="/login">
+            <Link className="button button-primary" href="/login?next=%2Forganizations">
               Sign in
             </Link>
           </div>

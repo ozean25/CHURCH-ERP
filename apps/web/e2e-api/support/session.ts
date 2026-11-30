@@ -6,18 +6,19 @@ import { nextAdminTotpCode } from "./totp";
 export async function signIn(page: Page, email: string, options: { mfa?: boolean } = {}) {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   if (options.mfa) {
     await page.getByLabel("Authenticator or recovery code").fill(await nextAdminTotpCode());
     await page.getByRole("button", { name: "Verify and sign in" }).click();
   }
-  await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+  // Sign-in continues to the organization list.
+  await expect(page).toHaveURL(/\/organizations$/);
 }
 
 /** Selects and verifies an organization on the organization screen. */
 export async function selectOrganization(page: Page, organizationName: string) {
-  await page.getByRole("link", { name: "Open organization workspace" }).click();
+  if (!/\/organizations$/.test(page.url())) await page.goto("/organizations");
   await page.getByRole("button", { name: new RegExp(organizationName) }).click();
   await expect(page.locator(".organization-details").getByText("Access verified")).toBeVisible();
 }

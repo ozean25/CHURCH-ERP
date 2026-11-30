@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { signInPath } from "../auth-navigation";
 import { useEffect, useState } from "react";
 import {
   accountSessionError,
-  formatSessionExpiry,
   getAccountSession,
   type AccountSession,
 } from "./account-session-api";
 
-function useAccountSession() {
+export function useAccountSession() {
   const [refresh, setRefresh] = useState(0);
   const [response, setResponse] = useState<{
     key: number;
@@ -47,7 +48,7 @@ function useAccountSession() {
   };
 }
 
-function AccountSessionState({
+export function AccountSessionState({
   isLoading,
   error,
   onRetry,
@@ -56,6 +57,7 @@ function AccountSessionState({
   error: string;
   onRetry: () => void;
 }) {
+  const pathname = usePathname();
   if (isLoading) {
     return <p className="workspace-loading" role="status">Loading account status…</p>;
   }
@@ -67,7 +69,7 @@ function AccountSessionState({
       <h2>Account details unavailable</h2>
       <p>{error}</p>
       {error.startsWith("Your sign-in has ended") ? (
-        <Link className="workspace-primary-button" href="/login">
+        <Link className="workspace-primary-button" href={signInPath(pathname)}>
           Sign in
         </Link>
       ) : (
@@ -96,8 +98,8 @@ export function AccountProfileScreen() {
             Account details and verification status for your signed-in account.
           </p>
         </div>
-        <Link className="workspace-primary-button" href="/login">
-          Manage account
+        <Link className="workspace-primary-button" href="/app/security">
+          Account security
         </Link>
       </div>
       <div className="workspace-section-caption">
@@ -141,93 +143,6 @@ export function AccountProfileScreen() {
             </span>
           </div>
         </section>
-      ) : null}
-    </>
-  );
-}
-
-export function AccountSecurityScreen() {
-  const { session, error, isLoading, retry } = useAccountSession();
-
-  return (
-    <>
-      <div className="workspace-page-heading">
-        <div>
-          <p className="workspace-eyebrow">ACCOUNT</p>
-          <h1>Account security</h1>
-          <p className="workspace-page-description">
-            Current sign-in protections for your account.
-          </p>
-        </div>
-        <Link className="workspace-primary-button" href="/login">
-          Manage security
-        </Link>
-      </div>
-      <div className="workspace-section-caption">
-        <span>Authenticated account status</span>
-        <span>Session-bound and not cached in browser storage</span>
-      </div>
-      <AccountSessionState
-        error={error}
-        isLoading={isLoading}
-        onRetry={retry}
-      />
-      {session ? (
-        <>
-          <section className="workspace-panel workspace-security-panel">
-            <div className="workspace-security-heading">
-              <span aria-hidden="true" className="workspace-security-symbol">
-                ⌑
-              </span>
-              <div>
-                <h2>Sign-in protection</h2>
-                <p>{session.email}</p>
-              </div>
-              <span className="workspace-status">Session active</span>
-            </div>
-            <div className="workspace-security-row">
-              <div>
-                <strong>Authenticator MFA</strong>
-                <p>
-                  {session.mfaEnabled
-                    ? "An authenticator is enabled for this account."
-                    : "No authenticator is enabled for this account."}
-                </p>
-              </div>
-              <Link className="workspace-select-button" href="/login">
-                Manage MFA
-              </Link>
-            </div>
-            <div className="workspace-security-row">
-              <div>
-                <strong>Current session</strong>
-                <p>
-                  Idle expiry: {formatSessionExpiry(session.idleExpiresAt)}
-                  <br />
-                  Absolute expiry: {formatSessionExpiry(session.absoluteExpiresAt)}
-                </p>
-              </div>
-              <Link className="workspace-select-button" href="/login">
-                Manage account
-              </Link>
-            </div>
-            <div className="workspace-security-row">
-              <div>
-                <strong>Other sessions</strong>
-                <p>
-                  Listing or remotely revoking other sessions is not available.
-                </p>
-              </div>
-            </div>
-          </section>
-          <div className="workspace-inline-notice">
-            <strong>MFA enforcement boundary</strong>
-            <span>
-              This reports enrollment status only. Enforcement for privileged
-              organization roles remains pending role-policy implementation.
-            </span>
-          </div>
-        </>
       ) : null}
     </>
   );

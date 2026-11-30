@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useId, useState, useSyncExternalStore } from "react";
 import {
@@ -229,7 +230,7 @@ export function MemberCreateScreen() {
           <div className="workspace-inline-notice" id={errorId} role="alert">
             <strong>Member not added</strong>
             <span>{error}</span>
-            {error === SIGNED_OUT_MESSAGE ? <Link href="/login">Sign in</Link> : null}
+            {error === SIGNED_OUT_MESSAGE ? <SignInAgainLink /> : null}
           </div>
         ) : null}
         <div className="workflow-form-footer">

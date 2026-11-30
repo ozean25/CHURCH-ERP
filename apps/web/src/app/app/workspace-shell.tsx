@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { Brand } from "@/components/brand";
+import { signInPath } from "../auth-navigation";
+import { SignOutButton } from "./sign-out-button";
 import { ACTIVE_ORGANIZATION_KEY, API_BASE_URL } from "./workspace-context";
 import {
   isSectionVisible,
@@ -195,6 +197,7 @@ function NavigationIcon({ name }: { name: string }) {
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
@@ -238,10 +241,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         });
 
         if (sessionResponse.status === 401) {
-          setAccountEmail(null);
-          setOrganizationName(null);
-          setOrganizationPermissions(null);
-          setWorkspaceDataUnavailable(false);
+          // Not signed in (or the session ended): sign in, then come back.
+          window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
+          router.replace(
+            signInPath(`${window.location.pathname}${window.location.search}`),
+          );
           return;
         }
 
@@ -284,10 +288,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
         if (organizationsResponse.status === 401) {
           window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
-          setAccountEmail(null);
-          setOrganizationName(null);
-          setOrganizationPermissions(null);
-          setWorkspaceDataUnavailable(false);
+          router.replace(
+            signInPath(`${window.location.pathname}${window.location.search}`),
+          );
           return;
         }
 
@@ -338,7 +341,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
     void loadWorkspaceState();
     return () => controller.abort();
-  }, []);
+  }, [router]);
 
   const navigationGroups = navigationGroupsFor(organizationPermissions);
   const currentSection =
@@ -480,7 +483,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 : `Switch organization: ${resolvedOrganizationLabel}`
           }
           className="workspace-org-switcher"
-          href={isAccountReadSection ? "/login" : "/organizations"}
+          href={isAccountReadSection ? "/app/security" : "/organizations"}
           title={isCompact ? "Choose organization" : undefined}
         >
           <span aria-hidden="true" className="workspace-org-avatar">
@@ -622,8 +625,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <Link
             aria-label="Open account security"
             className="workspace-account-link"
-            href="/login"
-            title="Account and sign-in"
+            href="/app/security"
+            title="Account security"
           >
             ↗
           </Link>
@@ -665,9 +668,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   ? "Account status"
                   : "UI preview"}
             </span>
-            <Link className="workspace-topbar-account" href="/login">
+            <Link className="workspace-topbar-account" href="/app/security">
               Account
             </Link>
+            {accountEmail ? (
+              <SignOutButton className="workspace-topbar-account workspace-sign-out" />
+            ) : null}
           </div>
         </header>
 
@@ -703,7 +709,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 </>
               )}
             </p>
-            <Link href={isAccountReadSection ? "/login" : "/organizations"}>
+            <Link href={isAccountReadSection ? "/app/security" : "/organizations"}>
               {isAccountReadSection
                 ? "Open account settings"
                 : isMemberReadSection

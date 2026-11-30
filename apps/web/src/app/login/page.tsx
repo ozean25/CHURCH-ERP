@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Brand, BrandMark } from "@/components/brand";
 import { LoginForm } from "./login-form";
 
@@ -20,7 +21,9 @@ export default function LoginPage() {
             Sign in to view organizations assigned to your account.
           </p>
 
-          <LoginForm />
+          <Suspense fallback={<p className="login-status" role="status">Loading sign-in…</p>}>
+            <LoginForm />
+          </Suspense>
           <p className="login-help">
             Forgot your password? <Link href="/forgot-password">Reset it</Link>.
           </p>

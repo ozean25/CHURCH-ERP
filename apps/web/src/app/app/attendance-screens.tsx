@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
@@ -31,7 +32,7 @@ const useOrganizationId = () =>
 const number = (value: number) => new Intl.NumberFormat("en-GB").format(value);
 
 function SignInLink({ message }: { message: string }) {
-  return message === SIGNED_OUT_MESSAGE ? <Link href="/login">Sign in</Link> : null;
+  return message === SIGNED_OUT_MESSAGE ? <SignInAgainLink /> : null;
 }
 
 function Heading({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
