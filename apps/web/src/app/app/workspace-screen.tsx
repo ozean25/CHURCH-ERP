@@ -6,7 +6,11 @@ import {
   AccountProfileScreen,
   AccountSecurityScreen,
 } from "./account-session-screens";
-import { getDashboardSummary, type DashboardSummary } from "./dashboard-api";
+import {
+  DashboardAccessDeniedError,
+  getDashboardSummary,
+  type DashboardSummary,
+} from "./dashboard-api";
 import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { MembersScreen } from "./members-screen";
@@ -88,7 +92,7 @@ function StatusBadge({ children }: { children: string }) {
 function DashboardScreen() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryState, setSummaryState] = useState<
-    "loading" | "no-organization" | "ready" | "error"
+    "loading" | "no-organization" | "ready" | "error" | "not-permitted"
   >("loading");
   const [retryCount, setRetryCount] = useState(0);
 
@@ -116,10 +120,14 @@ function DashboardScreen() {
         if (controller.signal.aborted) return;
         setSummary(nextSummary);
         setSummaryState("ready");
-      } catch {
+      } catch (error) {
         if (!controller.signal.aborted) {
           setSummary(null);
-          setSummaryState("error");
+          setSummaryState(
+            error instanceof DashboardAccessDeniedError
+              ? "not-permitted"
+              : "error",
+          );
         }
       }
     }
@@ -136,13 +144,23 @@ function DashboardScreen() {
     "no-organization": "No organization selected",
     ready: "Organization live summary",
     error: "Live summary unavailable",
+    "not-permitted": "Organization summary not included",
   }[summaryState];
   const statusDescription = {
     loading: "Loading the current organization summary",
     "no-organization": "Choose an organization to load live data",
     ready: "Current organization scope",
     error: "Check access and retry",
+    "not-permitted": "Your role does not include this summary",
   }[summaryState];
+  const unavailableNote = {
+    loading: "Loading",
+    "no-organization": "Select an organization",
+    error: "Unable to load",
+    "not-permitted": "Not included in your role",
+  } as const;
+  const metricNote = (readyNote: string) =>
+    summaryState === "ready" ? readyNote : unavailableNote[summaryState];
   const attentionItems = summary?.attentionItems ?? [];
 
   return (
@@ -170,47 +188,30 @@ function DashboardScreen() {
             Try again
           </button>
         </div>
+      ) : summaryState === "not-permitted" ? (
+        <div className="workspace-dashboard-error" role="status">
+          <p>
+            The organization summary is not part of your role. Use the
+            navigation to open the areas your role can access.
+          </p>
+        </div>
       ) : null}
       <section aria-label="Organization summary" className="workspace-metrics-grid">
         <MetricCard
           label="Total members"
           value={formatCount(summary?.totalMembers ?? null)}
-          note={
-            summary
-              ? "Active member records"
-              : summaryState === "error"
-                ? "Unable to load"
-                : summaryState === "no-organization"
-                  ? "Select an organization"
-                  : "Loading"
-          }
+          note={metricNote("Active member records")}
         />
         <MetricCard
           label="Pending requests"
           value={formatCount(summary?.pendingRequests ?? null)}
-          note={
-            summary
-              ? "Awaiting review"
-              : summaryState === "error"
-                ? "Unable to load"
-                : summaryState === "no-organization"
-                  ? "Select an organization"
-                  : "Loading"
-          }
+          note={metricNote("Awaiting review")}
           tone="amber"
         />
         <MetricCard
           label="Authorized access"
           value={formatCount(summary?.activeAssignments ?? null)}
-          note={
-            summary
-              ? "Active assignments"
-              : summaryState === "error"
-                ? "Unable to load"
-                : summaryState === "no-organization"
-                  ? "Select an organization"
-                  : "Loading"
-          }
+          note={metricNote("Active assignments")}
           tone="green"
         />
         <MetricCard
@@ -218,21 +219,15 @@ function DashboardScreen() {
           value={
             summary
               ? "Current org"
-              : summaryState === "error"
-                ? "Unavailable"
-                : summaryState === "no-organization"
-                  ? "No org"
-                  : "Loading"
+              : {
+                  loading: "Loading",
+                  "no-organization": "No org",
+                  error: "Unavailable",
+                  "not-permitted": "Not included",
+                  ready: "Current org",
+                }[summaryState]
           }
-          note={
-            summary
-              ? "Server-scoped summary"
-              : summaryState === "error"
-                ? "Check access and retry"
-                : summaryState === "no-organization"
-                  ? "No active organization selected"
-                  : "Loading summary"
-          }
+          note={metricNote("Server-scoped summary")}
           tone="violet"
         />
       </section>
