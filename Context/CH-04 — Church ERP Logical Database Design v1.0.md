@@ -995,6 +995,30 @@ Organization assignments (migration `20261130140000_assignment_administration`):
   concurrently. Operator tooling (the migration role) is exempt as a
   break-glass path.
 
+Member records (migrations `20261130160000_member_records` and
+`20261130161000_membership_history_correction_check`; DEC-087–DEC-090):
+
+- An assigned Membership Secretary, with the `app.member_record_action`
+  purpose flag set, may insert people and `PENDING_APPROVAL` memberships that
+  record `created_by_account_id` (checked by the no-argument definer function
+  `app_current_account_is_membership_secretary()`). New people are inserted
+  without `RETURNING` (client-generated id), because no `people` read policy
+  matches a person who has no membership yet; read access is not widened for it.
+- Corrections are limited by column grants to names, membership number, joined
+  and ended dates and status; person, organization, creator and requester
+  cannot be changed. Transferred and rejected memberships are closed to edits.
+- A trigger enforces the CH-06 §7.1 transition table for the application role
+  (`TERMINATED` and `REJECTED` have no outgoing transitions) and stops the
+  requester or creator of a pending membership from deciding it. Row locks
+  serialize concurrent changes, so a change based on a stale state fails.
+  Operator tooling is exempt as a break-glass path.
+- Membership numbers are unique per organization ignoring case and surrounding
+  whitespace (expression index; not expressible in Prisma).
+- `membership_history` is append-only for the application (SELECT and INSERT
+  only), readable within the selected organization, written only by a
+  secretary as themselves; status changes and corrections require a 3–500
+  character reason, and a correction must record a non-empty object of changes.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
