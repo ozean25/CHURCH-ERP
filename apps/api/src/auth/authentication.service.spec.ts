@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { UserAccountStatus } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
@@ -8,6 +8,7 @@ import { AuthenticationService } from './authentication.service';
 import { CsrfService } from './csrf.service';
 import { MfaService } from './mfa.service';
 import { PasswordService } from './password.service';
+import { RegistrationService } from './registration.service';
 import { SessionService } from './session.service';
 
 const account = {
@@ -33,7 +34,8 @@ function createService() {
     },
   } as unknown as PrismaService;
   const rateLimit = {
-    assertAllowed: vi.fn().mockResolvedValue(undefined),
+    assertFailuresBelow: vi.fn().mockResolvedValue(undefined),
+    recordFailure: vi.fn().mockResolvedValue(undefined),
     getLoginBackoffMilliseconds: vi.fn().mockResolvedValue(0),
     recordLoginFailure: vi.fn().mockResolvedValue(undefined),
     clearLoginFailures: vi.fn().mockResolvedValue(undefined),
@@ -56,9 +58,13 @@ function createService() {
   const audit = {
     record: vi.fn().mockResolvedValue(undefined),
   } as unknown as AuditService;
+  const registration = {
+    resendForUnverifiedSignIn: vi.fn().mockResolvedValue(true),
+  } as unknown as RegistrationService;
 
   return {
     audit,
+    registration,
     mfa,
     passwords,
     prisma,
@@ -71,6 +77,7 @@ function createService() {
       csrf,
       mfa,
       audit,
+      registration,
     ),
     sessions,
   };
@@ -83,11 +90,14 @@ describe('AuthenticationService', () => {
       service.login(' Person@Example.Test ', 'a long password', '127.0.0.1'),
     ).resolves.toEqual(createdSession);
 
-    expect(rateLimit.assertAllowed).toHaveBeenCalledWith(
-      'login',
-      [{ value: 'network:127.0.0.1', limit: 30 }],
+    // DEC-097: the network limit counts failures only.
+    expect(rateLimit.assertFailuresBelow).toHaveBeenCalledWith(
+      'login-failure',
+      'network:127.0.0.1',
+      30,
       3600,
     );
+    expect(rateLimit.recordFailure).not.toHaveBeenCalled();
     expect(rateLimit.getLoginBackoffMilliseconds).toHaveBeenCalledWith(
       account.email,
     );
@@ -116,17 +126,44 @@ describe('AuthenticationService', () => {
     });
   });
 
-  it('rejects sign-in before email verification', async () => {
-    const { prisma, service, sessions } = createService();
+  it('tells someone with the correct password that the email is unverified and resends the link (DEC-095)', async () => {
+    const { prisma, rateLimit, registration, service, sessions } = createService();
+    const unverified = {
+      ...account,
+      status: UserAccountStatus.PENDING_VERIFICATION,
+      emailVerifiedAt: null,
+    };
+    vi.mocked(prisma.userAccount.findUnique).mockResolvedValue(unverified as never);
+
+    const failure = await service
+      .login(account.email, 'correct long password', '127.0.0.1')
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ForbiddenException);
+    expect((failure as ForbiddenException).getResponse()).toMatchObject({
+      code: 'EMAIL_NOT_VERIFIED',
+      verificationEmailSent: true,
+    });
+    expect(registration.resendForUnverifiedSignIn).toHaveBeenCalledWith(unverified);
+    expect(sessions.createSession).not.toHaveBeenCalled();
+    // Not a password failure: no backoff and no network failure recorded.
+    expect(rateLimit.recordLoginFailure).not.toHaveBeenCalled();
+    expect(rateLimit.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it('reports when the fresh verification link could not be sent', async () => {
+    const { prisma, registration, service } = createService();
     vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
       ...account,
+      status: UserAccountStatus.PENDING_VERIFICATION,
       emailVerifiedAt: null,
     } as never);
-
-    await expect(
-      service.login(account.email, 'correct long password', '127.0.0.1'),
-    ).rejects.toThrow('Invalid email or password.');
-    expect(sessions.createSession).not.toHaveBeenCalled();
+    vi.mocked(registration.resendForUnverifiedSignIn).mockResolvedValue(false);
+    const failure = await service
+      .login(account.email, 'correct long password', '127.0.0.1')
+      .catch((error: unknown) => error);
+    expect((failure as ForbiddenException).getResponse()).toMatchObject({
+      verificationEmailSent: false,
+    });
   });
 
   it('does not create an authenticated session before MFA is completed', async () => {
@@ -149,8 +186,8 @@ describe('AuthenticationService', () => {
     );
   });
 
-  it('returns the same authentication failure for unknown, inactive, unverified, or invalid credentials', async () => {
-    const { audit, passwords, prisma, rateLimit, service, sessions } =
+  it('returns the same authentication failure for unknown, inactive, unverified-with-wrong-password, or invalid credentials', async () => {
+    const { audit, passwords, prisma, rateLimit, registration, service, sessions } =
       createService();
     vi.mocked(passwords.verifyAccountPassword).mockResolvedValue(false);
     await expect(
@@ -158,11 +195,13 @@ describe('AuthenticationService', () => {
     ).rejects.toThrow(UnauthorizedException);
     expect(sessions.createSession).not.toHaveBeenCalled();
 
+    // An unverified account with a wrong password reveals nothing.
     vi.mocked(prisma.userAccount.findUnique).mockResolvedValue({
       ...account,
+      status: UserAccountStatus.PENDING_VERIFICATION,
       emailVerifiedAt: null,
     } as never);
-    vi.mocked(passwords.verifyAccountPassword).mockResolvedValue(true);
+    vi.mocked(passwords.verifyAccountPassword).mockResolvedValue(false);
     await expect(
       service.login(account.email, 'correct long password', '127.0.0.1'),
     ).rejects.toThrow('Invalid email or password.');
@@ -202,6 +241,9 @@ describe('AuthenticationService', () => {
       targetId: null,
     });
     expect(rateLimit.recordLoginFailure).toHaveBeenCalledTimes(4);
+    expect(rateLimit.recordFailure).toHaveBeenCalledTimes(4);
+    expect(rateLimit.recordFailure).toHaveBeenCalledWith('login-failure', 'network:127.0.0.1', 3600);
+    expect(registration.resendForUnverifiedSignIn).not.toHaveBeenCalled();
   });
 
   it('revokes the new session if updating the account fails', async () => {

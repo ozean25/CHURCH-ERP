@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import { UserAccountStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ const email = 'person@example.test';
 const challenge = {
   id: '22222222-2222-4222-8222-222222222222',
   email,
-  registrationPasswordHash: '$argon2id$test-hash',
+  passwordHash: '$argon2id$link-hash',
   expiresAt: new Date(Date.now() + 60_000),
   consumedAt: null,
 };
@@ -109,13 +109,14 @@ describe('RegistrationService', () => {
         data: expect.objectContaining({
           email,
           tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+          // The link carries the password chosen with this request.
+          passwordHash: '$argon2id$test-hash',
           expiresAt: expect.any(Date),
         }),
       }),
     );
-    expect(transaction.emailVerificationChallenge.deleteMany).toHaveBeenCalledWith({
-      where: { email, consumedAt: null },
-    });
+    // Earlier links stay usable until one is used.
+    expect(transaction.emailVerificationChallenge.deleteMany).not.toHaveBeenCalled();
     const stored = vi.mocked(transaction.emailVerificationChallenge.create)
       .mock.calls[0][0].data;
     const sentToken = vi.mocked(emailService.sendVerification).mock.calls[0][1];
@@ -214,7 +215,14 @@ describe('RegistrationService', () => {
       data: {
         status: UserAccountStatus.ACTIVE,
         emailVerifiedAt: expect.any(Date),
+        // The password chosen with the link that was used.
+        passwordHash: '$argon2id$link-hash',
       },
+    });
+    // Using one link consumes the account's other pending links.
+    expect(transaction.emailVerificationChallenge.updateMany).toHaveBeenCalledWith({
+      where: { email, consumedAt: null },
+      data: { consumedAt: expect.any(Date) },
     });
     expect(audit.record).toHaveBeenCalledWith(
       {
@@ -226,16 +234,89 @@ describe('RegistrationService', () => {
     );
   });
 
-  it('ignores expired or consumed verification challenges', async () => {
+  it('keeps the account password for links issued before passwords were kept per link', async () => {
     const { prisma, service, transaction } = createService();
     vi.mocked(prisma.emailVerificationChallenge.findUnique).mockResolvedValue({
       ...challenge,
-      expiresAt: new Date(Date.now() - 1),
+      passwordHash: null,
+    } as never);
+    vi.mocked(transaction.userAccount.findUnique).mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      status: UserAccountStatus.PENDING_VERIFICATION,
+      emailVerifiedAt: null,
     } as never);
 
     await service.completeRegistration('A'.repeat(43), '127.0.0.1');
 
+    expect(transaction.userAccount.update).toHaveBeenCalledWith({
+      where: { id: '11111111-1111-4111-8111-111111111111' },
+      data: { status: UserAccountStatus.ACTIVE, emailVerifiedAt: expect.any(Date) },
+    });
+  });
+
+  it.each([
+    ['expired', { expiresAt: new Date(Date.now() - 1) }],
+    ['used', { consumedAt: new Date() }],
+  ])('reports an %s link as invalid without changing anything', async (_label, overrides) => {
+    const { prisma, service, transaction } = createService();
+    vi.mocked(prisma.emailVerificationChallenge.findUnique).mockResolvedValue({
+      ...challenge,
+      ...overrides,
+    } as never);
+
+    await expect(service.completeRegistration('A'.repeat(43), '127.0.0.1')).rejects.toThrow(
+      'This link is invalid, has expired or has already been used.',
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(transaction.userAccount.update).not.toHaveBeenCalled();
+  });
+
+  it('reports an unknown link as invalid', async () => {
+    const { prisma, service } = createService();
+    vi.mocked(prisma.emailVerificationChallenge.findUnique).mockResolvedValue(null as never);
+    await expect(service.completeRegistration('A'.repeat(43), '127.0.0.1')).rejects.toThrow(
+      'This link is invalid, has expired or has already been used.',
+    );
+  });
+
+  describe('resendForUnverifiedSignIn (DEC-095)', () => {
+    const account = { email, passwordHash: '$argon2id$account-hash' };
+
+    it('sends a fresh link carrying the account password, rate-limited per email', async () => {
+      const { emailService, prisma, rateLimit, service } = createService();
+      const create = vi.fn().mockResolvedValue({ id: challenge.id });
+      (prisma.emailVerificationChallenge as unknown as { create: typeof create }).create = create;
+
+      await expect(service.resendForUnverifiedSignIn(account)).resolves.toBe(true);
+      expect(rateLimit.assertAllowed).toHaveBeenCalledWith(
+        'verification-resend',
+        [{ value: `email:${email}`, limit: 3 }],
+        3600,
+      );
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ email, passwordHash: '$argon2id$account-hash' }) }),
+      );
+      expect(emailService.sendVerification).toHaveBeenCalledWith(email, expect.stringMatching(/^[A-Za-z0-9_-]{43}$/));
+    });
+
+    it('reports false when rate-limited or email is unavailable', async () => {
+      const limited = createService();
+      vi.mocked(limited.rateLimit.assertAllowed).mockRejectedValue(
+        new HttpException('Too many', HttpStatus.TOO_MANY_REQUESTS),
+      );
+      await expect(limited.service.resendForUnverifiedSignIn(account)).resolves.toBe(false);
+
+      const undeliverable = createService();
+      (undeliverable.prisma.emailVerificationChallenge as unknown as { create: unknown }).create = vi
+        .fn()
+        .mockResolvedValue({ id: challenge.id });
+      vi.mocked(undeliverable.emailService.sendVerification).mockRejectedValue(
+        new ServiceUnavailableException('unavailable'),
+      );
+      await expect(undeliverable.service.resendForUnverifiedSignIn(account)).resolves.toBe(false);
+      expect(undeliverable.prisma.emailVerificationChallenge.deleteMany).toHaveBeenCalledWith({
+        where: { id: challenge.id },
+      });
+    });
   });
 });

@@ -98,7 +98,7 @@ export class AuthController {
     );
     return {
       message:
-        'If the verification link is valid, the email has been verified.',
+        'Your email address is verified. You can sign in now.',
     };
   }
 
@@ -131,7 +131,7 @@ export class AuthController {
     );
     return {
       message:
-        'If the recovery link is valid, the password has been updated and active sessions have been revoked.',
+        'Your password has been updated and every active session has been signed out.',
     };
   }
 
@@ -166,7 +166,7 @@ export class AuthController {
     );
     return {
       message:
-        'If the email change link is valid, the address has been updated and active sessions have been signed out.',
+        'Your email address has been updated and every active session has been signed out.',
     };
   }
 

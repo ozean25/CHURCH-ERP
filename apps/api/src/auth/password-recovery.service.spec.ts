@@ -219,11 +219,9 @@ describe('PasswordRecoveryService', () => {
       consumedAt: null,
     } as never);
 
-    await service.completeRecovery(
-      recoveryToken,
-      'a newly chosen secure password',
-      '127.0.0.1',
-    );
+    await expect(
+      service.completeRecovery(recoveryToken, 'a newly chosen secure password', '127.0.0.1'),
+    ).rejects.toThrow('This link is invalid, has expired or has already been used.');
 
     expect(passwords.hash).not.toHaveBeenCalled();
   });
@@ -234,11 +232,9 @@ describe('PasswordRecoveryService', () => {
       count: 0,
     });
 
-    await service.completeRecovery(
-      recoveryToken,
-      'a newly chosen secure password',
-      '127.0.0.1',
-    );
+    await expect(
+      service.completeRecovery(recoveryToken, 'a newly chosen secure password', '127.0.0.1'),
+    ).rejects.toThrow('This link is invalid, has expired or has already been used.');
 
     expect(transaction.userAccount.updateMany).not.toHaveBeenCalled();
     expect(transaction.userSession.updateMany).not.toHaveBeenCalled();
@@ -251,11 +247,9 @@ describe('PasswordRecoveryService', () => {
       count: 0,
     });
 
-    await service.completeRecovery(
-      recoveryToken,
-      'a newly chosen secure password',
-      '127.0.0.1',
-    );
+    await expect(
+      service.completeRecovery(recoveryToken, 'a newly chosen secure password', '127.0.0.1'),
+    ).rejects.toThrow('This link is invalid, has expired or has already been used.');
 
     expect(transaction.userSession.updateMany).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();

@@ -242,7 +242,7 @@ describe('EmailChangeService', () => {
     );
   });
 
-  it('ignores expired or consumed links', async () => {
+  it('reports expired or consumed links as invalid without changing anything', async () => {
     const { prisma, service, transaction } = createService();
     vi.mocked(prisma.emailChangeChallenge.findUnique).mockResolvedValue({
       id: '22222222-2222-4222-8222-222222222222',
@@ -254,7 +254,7 @@ describe('EmailChangeService', () => {
 
     await expect(
       service.completeChange(token, '127.0.0.1'),
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow('This link is invalid, has expired or has already been used.');
     expect(transaction.userAccount.updateMany).not.toHaveBeenCalled();
   });
 
@@ -264,7 +264,9 @@ describe('EmailChangeService', () => {
       id: '99999999-9999-4999-8999-999999999999',
     } as never);
 
-    await service.completeChange(token, '127.0.0.1');
+    await expect(service.completeChange(token, '127.0.0.1')).rejects.toThrow(
+      'This link is invalid, has expired or has already been used.',
+    );
 
     expect(transaction.emailChangeChallenge.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({

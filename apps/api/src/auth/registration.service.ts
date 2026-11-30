@@ -1,4 +1,10 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { UserAccountStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -9,6 +15,10 @@ import { VerificationEmailService } from './verification-email.service';
 
 const CHALLENGE_LIFETIME_MILLISECONDS = 30 * 60 * 1000;
 const RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
+
+/** Shared by every emailed one-time link (DEC-095). Tokens are unguessable, so saying a link is unusable reveals nothing about accounts. */
+export const INVALID_LINK_MESSAGE =
+  'This link is invalid, has expired or has already been used.';
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
@@ -52,9 +62,8 @@ export class RegistrationService {
       WHERE challenges."id" = stale."id"
     `;
 
-    const token = randomBytes(32).toString('base64url');
-    const now = new Date();
     const passwordHash = await this.passwords.hash(password);
+    const token = randomBytes(32).toString('base64url');
     const challenge = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw<Array<{ locked: boolean }>>`
         SELECT pg_advisory_xact_lock(hashtextextended(${normalizedEmail}, 0))
@@ -86,15 +95,14 @@ export class RegistrationService {
         });
       }
 
-      await transaction.emailVerificationChallenge.deleteMany({
-        where: { email: normalizedEmail, consumedAt: null },
-      });
-
+      // Earlier links stay valid until one is used: each link activates the
+      // password chosen with it, and using one consumes the others.
       return transaction.emailVerificationChallenge.create({
         data: {
           email: normalizedEmail,
           tokenHash: hashToken(token),
-          expiresAt: new Date(now.getTime() + CHALLENGE_LIFETIME_MILLISECONDS),
+          passwordHash,
+          expiresAt: new Date(Date.now() + CHALLENGE_LIFETIME_MILLISECONDS),
         },
         select: { id: true },
       });
@@ -103,12 +111,58 @@ export class RegistrationService {
     if (!challenge) {
       return;
     }
+    await this.sendOrWithdraw(normalizedEmail, token, challenge.id);
+  }
 
+  /**
+   * DEC-095: someone who signed in with the correct password to an account
+   * whose email is not yet verified gets a fresh link. Returns whether one
+   * was sent (it is rate-limited and depends on email delivery).
+   */
+  async resendForUnverifiedSignIn(account: {
+    email: string;
+    passwordHash: string;
+  }): Promise<boolean> {
     try {
-      await this.email.sendVerification(normalizedEmail, token);
+      await this.rateLimit.assertAllowed(
+        'verification-resend',
+        [{ value: `email:${account.email}`, limit: 3 }],
+        RATE_LIMIT_WINDOW_SECONDS,
+      );
+      const token = randomBytes(32).toString('base64url');
+      const challenge = await this.prisma.emailVerificationChallenge.create({
+        data: {
+          email: account.email,
+          tokenHash: hashToken(token),
+          passwordHash: account.passwordHash,
+          expiresAt: new Date(Date.now() + CHALLENGE_LIFETIME_MILLISECONDS),
+        },
+        select: { id: true },
+      });
+      await this.sendOrWithdraw(account.email, token, challenge.id);
+      return true;
+    } catch (error) {
+      if (
+        error instanceof ServiceUnavailableException ||
+        (error instanceof HttpException &&
+          error.getStatus() === HttpStatus.TOO_MANY_REQUESTS)
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  private async sendOrWithdraw(
+    email: string,
+    token: string,
+    challengeId: string,
+  ): Promise<void> {
+    try {
+      await this.email.sendVerification(email, token);
     } catch (error) {
       await this.prisma.emailVerificationChallenge.deleteMany({
-        where: { id: challenge.id },
+        where: { id: challengeId },
       });
       if (error instanceof ServiceUnavailableException) {
         throw error;
@@ -138,6 +192,7 @@ export class RegistrationService {
       select: {
         id: true,
         email: true,
+        passwordHash: true,
         expiresAt: true,
         consumedAt: true,
       },
@@ -148,7 +203,7 @@ export class RegistrationService {
       challenge.consumedAt ||
       challenge.expiresAt <= now
     ) {
-      return;
+      throw new BadRequestException(INVALID_LINK_MESSAGE);
     }
 
     await this.prisma.$transaction(async (transaction) => {
@@ -161,7 +216,7 @@ export class RegistrationService {
         data: { consumedAt: now },
       });
       if (claim.count !== 1) {
-        return;
+        throw new BadRequestException(INVALID_LINK_MESSAGE);
       }
 
       await transaction.$queryRaw<Array<{ locked: boolean }>>`
@@ -184,7 +239,7 @@ export class RegistrationService {
         (account.status !== UserAccountStatus.PENDING_VERIFICATION &&
           account.status !== UserAccountStatus.ACTIVE)
       ) {
-        return;
+        throw new BadRequestException(INVALID_LINK_MESSAGE);
       }
 
       await transaction.userAccount.update({
@@ -192,7 +247,13 @@ export class RegistrationService {
         data: {
           status: UserAccountStatus.ACTIVE,
           emailVerifiedAt: now,
+          // Links issued before passwords were kept per link have none.
+          ...(challenge.passwordHash ? { passwordHash: challenge.passwordHash } : {}),
         },
+      });
+      await transaction.emailVerificationChallenge.updateMany({
+        where: { email: challenge.email, consumedAt: null },
+        data: { consumedAt: now },
       });
       await this.audit.record(
         {

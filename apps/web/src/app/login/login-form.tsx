@@ -81,9 +81,27 @@ export function LoginForm() {
 
       if (response.status === 401) {
         setHasError(true);
-        setMessage(
-          "Sign-in was not completed. If you just registered, verify your email first. With Mailtrap, check the sandbox inbox for the verification link; otherwise check your email and password.",
-        );
+        setMessage("The email address or password is not correct.");
+        return;
+      }
+      if (response.status === 403) {
+        // DEC-095: only returned when the password was correct.
+        const body = (await response.json().catch(() => null)) as {
+          code?: string;
+          verificationEmailSent?: boolean;
+        } | null;
+        if (body?.code === "EMAIL_NOT_VERIFIED") {
+          setHasError(true);
+          setPassword("");
+          setMessage(
+            body.verificationEmailSent
+              ? "Your email address is not verified yet. We sent you a new verification link; open it, then sign in. Check your spam folder if it does not arrive."
+              : "Your email address is not verified yet. Open the verification link we sent you, then sign in. If you cannot find it, wait a few minutes and sign in again to get a new one.",
+          );
+          return;
+        }
+        setHasError(true);
+        setMessage("Sign-in is temporarily unavailable. Please try again later.");
         return;
       }
       if (response.status === 429) {

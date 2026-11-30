@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -6,6 +7,7 @@ import {
 import { UserAccountStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { INVALID_LINK_MESSAGE } from './registration.service';
 import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { PasswordService } from './password.service';
@@ -126,12 +128,12 @@ export class PasswordRecoveryService {
       challenge.consumedAt ||
       challenge.expiresAt <= new Date()
     ) {
-      return;
+      throw new BadRequestException(INVALID_LINK_MESSAGE);
     }
 
     const passwordHash = await this.passwords.hash(password);
     const now = new Date();
-    await this.prisma.$transaction(async (transaction) => {
+    const applied = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw<Array<{ locked: boolean }>>`
         SELECT pg_advisory_xact_lock(hashtextextended(${challenge.userAccountId}, 0))
           IS NULL AS locked
@@ -145,7 +147,7 @@ export class PasswordRecoveryService {
         data: { consumedAt: now },
       });
       if (claim.count !== 1) {
-        return;
+        return false;
       }
 
       const account = await transaction.userAccount.updateMany({
@@ -160,7 +162,7 @@ export class PasswordRecoveryService {
         },
       });
       if (account.count !== 1) {
-        return;
+        return false;
       }
 
       await transaction.passwordRecoveryChallenge.updateMany({
@@ -200,6 +202,10 @@ export class PasswordRecoveryService {
         },
         transaction,
       );
+      return true;
     });
+    if (!applied) {
+      throw new BadRequestException(INVALID_LINK_MESSAGE);
+    }
   }
 }

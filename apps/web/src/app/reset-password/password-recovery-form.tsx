@@ -11,7 +11,10 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export function PasswordRecoveryForm() {
   const searchParams = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  // Read once: removing the token from the address bar below updates
+  // useSearchParams, so the token must not be re-read from it afterwards.
+  const [token] = useState(() => searchParams.get("token") ?? "");
+  const [outcome, setOutcome] = useState<"updated" | "unusable" | null>(null);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,9 +52,16 @@ export function PasswordRecoveryForm() {
         },
       );
       if (response.ok) {
+        setOutcome("updated");
         setMessage(
-          "If the recovery link is valid, your password has been updated and active sessions have been signed out.",
+          "Your password has been updated and every active session has been signed out. Sign in with your new password.",
         );
+        setPassword("");
+        setConfirmation("");
+      } else if (response.status === 400) {
+        setOutcome("unusable");
+        setHasError(true);
+        setMessage("This link is invalid, has expired or has already been used. Request a new one.");
         setPassword("");
         setConfirmation("");
       } else if (response.status === 429) {
@@ -81,7 +91,23 @@ export function PasswordRecoveryForm() {
         <div className="login-content">
           <p className="section-kicker">ACCOUNT RECOVERY</p>
           <h1 id="reset-title">Choose a new password</h1>
-          {TOKEN_PATTERN.test(token) ? (
+          {outcome ? (
+            <>
+              <p
+                className="login-status"
+                id="password-recovery-status"
+                role={outcome === "updated" ? "status" : "alert"}
+              >
+                {message}
+              </p>
+              <Link
+                className="button button-primary login-submit"
+                href={outcome === "updated" ? "/login" : "/forgot-password"}
+              >
+                {outcome === "updated" ? "Go to sign in" : "Request a new link"}
+              </Link>
+            </>
+          ) : TOKEN_PATTERN.test(token) ? (
             <>
               <p className="login-intro">
                 Use a new password between 15 and 256 characters. This will
