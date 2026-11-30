@@ -317,6 +317,20 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           staffAccountId,
           organizationIds[0],
         );
+
+        // A Membership Secretary can find and confirm their organization
+        // (the web selection flow) without gaining organization.read.
+        const secretaryOrganizations =
+          await authorization.listAvailableOrganizations(staffAccountId);
+        expect(secretaryOrganizations.map(({ id }) => id)).toEqual([
+          organizationIds[0],
+        ]);
+        expect(staffContext.permissions).not.toContain('organization.read');
+        await expect(authorization.describe(staffContext)).resolves.toMatchObject({
+          organization: { id: organizationIds[0] },
+          role: OrganizationRole.MEMBERSHIP_SECRETARY,
+        });
+
         const staffDirectory = await members.listMembers(staffContext, {
           q: 'Grace Ndlovu',
           page: 1,

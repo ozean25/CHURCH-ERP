@@ -54,6 +54,14 @@ export function parseDashboardSummary(value: unknown): DashboardSummary {
   };
 }
 
+/** The caller's role does not include the organization summary (HTTP 403). */
+export class DashboardAccessDeniedError extends Error {
+  constructor() {
+    super("The organization summary is not part of your role.");
+    this.name = "DashboardAccessDeniedError";
+  }
+}
+
 export async function getDashboardSummary(
   organizationId: string,
   signal: AbortSignal,
@@ -68,6 +76,9 @@ export async function getDashboardSummary(
     },
   );
 
+  if (response.status === 403) {
+    throw new DashboardAccessDeniedError();
+  }
   if (!response.ok) {
     throw new Error(`Dashboard request failed: ${response.status}`);
   }

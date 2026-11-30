@@ -27,8 +27,17 @@ type Tenant = {
 type VerifiedOrganization = {
   organizationId: string;
   selectionAttempt: number;
-  tenant: Tenant;
+  role: string;
+  /** Present only when the verified role includes organization.read. */
+  tenant: Tenant | null;
 };
+
+type OrganizationContext = {
+  role: string;
+  permissions: string[];
+};
+
+const ORGANIZATION_READ_PERMISSION = "organization.read";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -77,6 +86,24 @@ function parseTenant(value: unknown): Tenant {
   }
 
   return { id: value.id, name: value.name, status: value.status };
+}
+
+function parseOrganizationContext(
+  value: unknown,
+  expectedOrganizationId: string,
+): OrganizationContext {
+  if (
+    !isRecord(value) ||
+    !isRecord(value.organization) ||
+    value.organization.id !== expectedOrganizationId ||
+    typeof value.role !== "string" ||
+    !Array.isArray(value.permissions) ||
+    !value.permissions.every((permission) => typeof permission === "string")
+  ) {
+    throw new Error("The organization context response was invalid.");
+  }
+
+  return { role: value.role, permissions: value.permissions as string[] };
 }
 
 function getOrganizationInitials(name: string) {
@@ -186,28 +213,56 @@ export function OrganizationWorkspace() {
     const organizationId = selectedOrganization.id;
     const attempt = selectionAttempt;
 
+    /** Returns null when the session has ended (HTTP 401). */
+    async function fetchForOrganization(path: string): Promise<unknown> {
+      const response = await fetch(`${API_BASE_URL}${path}`, {
+        credentials: "include",
+        cache: "no-store",
+        headers: { "X-Organization-ID": organizationId },
+        signal: controller.signal,
+      });
+      if (response.status === 401) {
+        return null;
+      }
+      if (!response.ok) {
+        throw new Error("This organization is no longer available to your account.");
+      }
+      return response.json();
+    }
+
+    function endSession() {
+      window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
+      setIsAuthenticated(false);
+    }
+
     async function verifySelection() {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/tenants/current`, {
-          credentials: "include",
-          cache: "no-store",
-          headers: { "X-Organization-ID": organizationId },
-          signal: controller.signal,
-        });
-        if (response.status === 401) {
-          window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
-          setIsAuthenticated(false);
+        // Any permitted role can confirm its own context; tenant details
+        // additionally require organization.read.
+        const contextPayload = await fetchForOrganization(
+          "/api/v1/tenants/current/context",
+        );
+        if (contextPayload === null) {
+          endSession();
           return;
         }
-        if (!response.ok) {
-          throw new Error("This organization is no longer available to your account.");
+        const context = parseOrganizationContext(contextPayload, organizationId);
+
+        let verifiedTenant: Tenant | null = null;
+        if (context.permissions.includes(ORGANIZATION_READ_PERMISSION)) {
+          const tenantPayload = await fetchForOrganization("/api/v1/tenants/current");
+          if (tenantPayload === null) {
+            endSession();
+            return;
+          }
+          verifiedTenant = parseTenant(tenantPayload);
         }
 
-        const verifiedTenant = parseTenant(await response.json());
         if (controller.signal.aborted) return;
         setVerifiedOrganization({
           organizationId,
           selectionAttempt: attempt,
+          role: context.role,
           tenant: verifiedTenant,
         });
         window.sessionStorage.setItem(
@@ -236,12 +291,13 @@ export function OrganizationWorkspace() {
   const selectedOrganization = organizations.find(
     (organization) => organization.id === selectedOrganizationId,
   );
-  const tenant =
+  const verified =
     isAuthenticated &&
     verifiedOrganization?.organizationId === selectedOrganizationId &&
     verifiedOrganization.selectionAttempt === selectionAttempt
-      ? verifiedOrganization.tenant
+      ? verifiedOrganization
       : null;
+  const tenant = verified?.tenant ?? null;
 
   return (
     <main className="organization-page">
@@ -256,7 +312,7 @@ export function OrganizationWorkspace() {
         aria-labelledby="organization-title"
         aria-busy={
           isLoading ||
-          Boolean(isAuthenticated && selectedOrganization && !tenant && !message)
+          Boolean(isAuthenticated && selectedOrganization && !verified && !message)
         }
         className="organization-content"
       >
@@ -358,7 +414,7 @@ export function OrganizationWorkspace() {
                                 {organization.name}
                               </span>
                               <span className="organization-option-meta">
-                                {organization.type} · {organization.role}
+                                {organization.type} · {formatStatus(organization.role)}
                               </span>
                             </span>
                             {isSelected ? (
@@ -381,7 +437,7 @@ export function OrganizationWorkspace() {
                   className="organization-details"
                   aria-live="polite"
                 >
-                  {selectedOrganization && tenant ? (
+                  {selectedOrganization && verified ? (
                     <>
                       <div className="organization-details-heading">
                         <div>
@@ -398,7 +454,7 @@ export function OrganizationWorkspace() {
                       <dl>
                         <div>
                           <dt>Your role</dt>
-                          <dd>{selectedOrganization.role}</dd>
+                          <dd>{formatStatus(verified.role)}</dd>
                         </div>
                         <div>
                           <dt>Organization type</dt>
@@ -408,29 +464,36 @@ export function OrganizationWorkspace() {
                           <dt>Time zone</dt>
                           <dd>{selectedOrganization.timezone}</dd>
                         </div>
-                        <div>
-                          <dt>Tenant</dt>
-                          <dd>{tenant.name}</dd>
-                        </div>
+                        {tenant ? (
+                          <div>
+                            <dt>Tenant</dt>
+                            <dd>{tenant.name}</dd>
+                          </div>
+                        ) : null}
                         <div>
                           <dt>Organization status</dt>
                           <dd>{formatStatus(selectedOrganization.status)}</dd>
                         </div>
-                        <div>
-                          <dt>Tenant status</dt>
-                          <dd>{formatStatus(tenant.status)}</dd>
-                        </div>
+                        {tenant ? (
+                          <div>
+                            <dt>Tenant status</dt>
+                            <dd>{formatStatus(tenant.status)}</dd>
+                          </div>
+                        ) : null}
                       </dl>
                       <div className="organization-boundary" role="status">
                         <span aria-hidden="true" className="organization-boundary-mark">
                           i
                         </span>
                         <p>
-                          Access to this organization is verified. Member and
-                          operational information remains unavailable until its
-                          access controls are ready.
+                          Access to this organization is verified. Each
+                          workspace area checks your role again before showing
+                          any information.
                         </p>
                       </div>
+                      <Link className="button button-primary" href="/app">
+                        Open workspace
+                      </Link>
                     </>
                   ) : selectedOrganization ? (
                     <div className="organization-details-pending" role="status">
