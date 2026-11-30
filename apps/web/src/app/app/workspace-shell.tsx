@@ -11,7 +11,11 @@ import {
 } from "react";
 import { Brand } from "@/components/brand";
 import { ACTIVE_ORGANIZATION_KEY, API_BASE_URL } from "./workspace-context";
-import { workspaceSections, type WorkspaceSection } from "./workspace-sections";
+import {
+  isSectionVisible,
+  workspaceSections,
+  type WorkspaceSection,
+} from "./workspace-sections";
 
 type NavigationSubgroup = {
   id: string;
@@ -69,7 +73,7 @@ function setSidebarPreference(isCompact: boolean) {
   window.dispatchEvent(new Event(sidebarPreferenceEvent));
 }
 
-const navigationGroups: NavigationGroup[] = [
+const allNavigationGroups: NavigationGroup[] = [
   {
     id: "workspace",
     label: "WORKSPACE",
@@ -109,6 +113,29 @@ const navigationGroups: NavigationGroup[] = [
     ],
   },
 ];
+
+/**
+ * Navigation for the caller's verified permissions: hides live sections the
+ * role cannot use and drops groups left empty. A usability aid only; the API
+ * enforces every permission.
+ */
+export function navigationGroupsFor(
+  permissions: readonly string[] | null,
+): NavigationGroup[] {
+  const visible = (sections: WorkspaceSection[]) =>
+    sections.filter((section) => isSectionVisible(section, permissions));
+  return allNavigationGroups
+    .map((group) => ({
+      ...group,
+      sections: group.sections ? visible(group.sections) : undefined,
+      subgroups: group.subgroups
+        ?.map((subgroup) => ({ ...subgroup, sections: visible(subgroup.sections) }))
+        .filter((subgroup) => subgroup.sections.length > 0),
+    }))
+    .filter(
+      (group) => (group.sections?.length ?? 0) > 0 || (group.subgroups?.length ?? 0) > 0,
+    );
+}
 
 function NavigationIcon({ name }: { name: string }) {
   const paths: Record<string, string> = {
@@ -171,6 +198,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
+  // Verified permissions of the selected organization; null while unknown.
+  const [organizationPermissions, setOrganizationPermissions] = useState<
+    string[] | null
+  >(null);
   const [workspaceDataUnavailable, setWorkspaceDataUnavailable] = useState(false);
   const isCompact = useSyncExternalStore(
     subscribeToSidebarPreference,
@@ -209,6 +240,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         if (sessionResponse.status === 401) {
           setAccountEmail(null);
           setOrganizationName(null);
+          setOrganizationPermissions(null);
           setWorkspaceDataUnavailable(false);
           return;
         }
@@ -236,6 +268,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         const activeOrganizationId = window.sessionStorage.getItem(ACTIVE_ORGANIZATION_KEY);
         if (!activeOrganizationId) {
           setOrganizationName(null);
+          setOrganizationPermissions(null);
           setWorkspaceDataUnavailable(false);
           return;
         }
@@ -253,6 +286,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
           setAccountEmail(null);
           setOrganizationName(null);
+          setOrganizationPermissions(null);
           setWorkspaceDataUnavailable(false);
           return;
         }
@@ -280,8 +314,16 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           typeof (currentOrganization as Record<string, unknown>).name === "string"
         ) {
           setOrganizationName((currentOrganization as Record<string, unknown>).name as string);
+          const permissions = (currentOrganization as Record<string, unknown>).permissions;
+          setOrganizationPermissions(
+            Array.isArray(permissions) &&
+              permissions.every((permission) => typeof permission === "string")
+              ? (permissions as string[])
+              : null,
+          );
         } else {
           setOrganizationName(null);
+          setOrganizationPermissions(null);
           window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
         }
         setWorkspaceDataUnavailable(false);
@@ -289,6 +331,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) {
           setWorkspaceDataUnavailable(true);
           setOrganizationName(null);
+          setOrganizationPermissions(null);
         }
       }
     }
@@ -297,6 +340,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, []);
 
+  const navigationGroups = navigationGroupsFor(organizationPermissions);
   const currentSection =
     workspaceSections.find(
       ({ slug }) =>
