@@ -91,7 +91,7 @@ export const workspaceSections: WorkspaceSection[] = [
     slug: "assignments",
     label: "Assignments and roles",
     icon: "assignments",
-    description: "Organization access assignments and role previews.",
+    description: "Give people a role in this organization or remove it.",
     group: "administration",
   },
   {

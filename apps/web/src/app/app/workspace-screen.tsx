@@ -11,6 +11,7 @@ import {
   getDashboardSummary,
   type DashboardSummary,
 } from "./dashboard-api";
+import { AssignmentsScreen } from "./assignments-screen";
 import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { MembersScreen } from "./members-screen";
@@ -495,25 +496,6 @@ function StructureScreen() {
   );
 }
 
-function AssignmentsScreen() {
-  const assignments = [
-    ["Sample account 01", "sample.one@example.test", "Organization administrator", "Active preview"],
-    ["Sample account 02", "sample.two@example.test", "Membership secretary", "Active preview"],
-    ["Sample account 03", "sample.three@example.test", "Read-only auditor", "Active preview"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ADMINISTRATION" title="Assignments and roles" description="Preview organization-scoped access assignments and their lifecycle." action="Prepare assignment" actionHref="/app/assignments/new" />
-      <div className="workspace-section-caption"><span>Assignment list preview</span><span>Fictional accounts and role labels · no effective permissions</span></div>
-      <div className="workspace-admin-card-grid">
-        <article className="workspace-panel workspace-admin-card"><span className="workspace-admin-card-icon">＋</span><div><h2>Invite or assign an account</h2><p>Assignments require an approved role, scope, and delegation authority.</p></div><Link href="/app/assignments/new">Prepare form →</Link></article>
-        <article className="workspace-panel workspace-admin-card"><span className="workspace-admin-card-icon">✓</span><div><h2>Least-privilege reminder</h2><p>Hierarchy, subscription coverage, and church membership do not grant roles.</p></div><Link href="/app/audit">Review activity →</Link></article>
-      </div>
-      <section className="workspace-panel workspace-list-panel workspace-admin-table"><div className="workspace-list-toolbar"><div><h2>Organization assignments</h2><p>Sample listing only; backend authorization is not represented</p></div><button className="workspace-select-button" disabled type="button">All statuses <span aria-hidden="true">⌄</span></button></div><div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Account</th><th>Organization</th><th>Role</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{assignments.map(([name, email, role, status]) => <tr key={email}><td><span className="workspace-assignment-person"><strong>{name}</strong><small>{email}</small></span></td><td>Sample Church</td><td>{role}</td><td><StatusBadge>{status}</StatusBadge></td><td><button aria-label={`Assignment options for ${name}`} className="workspace-row-more" disabled type="button">···</button></td></tr>)}</tbody></table></div></section>
-      <div className="workspace-inline-notice"><strong>Authorization gate</strong><span>The complete permission catalogue, delegation constraints, privileged MFA requirement, revocation behavior, and cache invalidation remain to be implemented and tested.</span></div>
-    </>
-  );
-}
 
 function DuplicatesScreen() {
   return (
