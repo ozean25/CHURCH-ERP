@@ -159,8 +159,29 @@ self-service. It never trusts a client-supplied tenant ID.
 caller's verified role and permissions for any resolvable context.
 `GET /api/v1/tenants/current` and `GET /api/v1/tenants/current/organizations`
 require `organization.read` (Organization Administrators, Pastors/Church
-Leaders, and Read-only Auditors). Organization-assignment administration
-routes exist but no role is granted their permissions yet.
+Leaders, and Read-only Auditors).
+
+## Organization assignment administration
+
+Organization Administrators (who must have MFA) manage roles in the selected
+organization:
+
+- `GET /api/v1/tenants/current/assignments` lists active assignments with the
+  account email and role.
+- `POST /api/v1/tenants/current/assignments` with `{ "email", "role" }`
+  assigns a role to the account with that exact verified email (DEC-084).
+  Missing and ineligible accounts receive the same `422` response, lookups are
+  rate-limited to 30 per administrator per 15 minutes, and an existing active
+  assignment returns `409`. Organization Administrator and Pastor roles require
+  the person to have MFA. `MEMBER`, `TREASURER` and `FINANCE_APPROVER` cannot be
+  assigned.
+- `DELETE /api/v1/tenants/current/assignments/:assignmentId` revokes an
+  assignment. Administrators cannot change their own access, and the last
+  active administrator cannot be revoked (`409`).
+
+Changes take effect on the affected account's next request and are recorded
+as `organization.assignment.created` / `.revoked` audit events in the same
+transaction. Write routes require the CSRF header.
 
 ## Member directory read foundation
 
