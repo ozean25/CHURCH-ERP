@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "./support/constants";
 import { connectSetupClient, readFixture, type E2EFixture } from "./support/fixtures";
-import { nextAdminTotpCode } from "./support/totp";
+import { selectOrganization as selectOrganizationNamed, signIn } from "./support/session";
 
 /**
  * Real end-to-end: browser → web app → API → PostgreSQL (restricted runtime
@@ -20,23 +19,7 @@ test.beforeAll(() => {
   ({ admin, secretary, newcomer } = fixture.accounts);
 });
 
-async function signIn(page: Page, email: string, options: { mfa?: boolean } = {}) {
-  await page.goto("/login");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  if (options.mfa) {
-    await page.getByLabel("Authenticator or recovery code").fill(await nextAdminTotpCode());
-    await page.getByRole("button", { name: "Verify and sign in" }).click();
-  }
-  await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
-}
-
-async function selectOrganization(page: Page) {
-  await page.getByRole("link", { name: "Open organization workspace" }).click();
-  await page.getByRole("button", { name: new RegExp(fixture.organizationName) }).click();
-  await expect(page.locator(".organization-details").getByText("Access verified")).toBeVisible();
-}
+const selectOrganization = (page: Page) => selectOrganizationNamed(page, fixture.organizationName);
 
 const auditEvents = async (eventType: string, targetAccountId: string) => {
   const client = await connectSetupClient();
