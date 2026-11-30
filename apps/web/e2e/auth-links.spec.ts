@@ -83,4 +83,16 @@ test.describe("emailed authentication links", () => {
     await page.goto(`/verify-email-change?token=${TOKEN}`);
     await expect(page.getByRole("main").getByRole("alert")).toContainText("invalid, has expired or has already been used");
   });
+
+  test("a breached password on the reset page keeps the link usable", async ({ page }) => {
+    await stubApi(page, {
+      "POST /api/v1/auth/password-recovery/complete": { status: 400, body: { statusCode: 400, code: "PASSWORD_BREACHED" } },
+    });
+    await page.goto(`/reset-password?token=${TOKEN}`);
+    await page.getByLabel("New password", { exact: true }).fill("password1234567890");
+    await page.getByLabel("Confirm new password").fill("password1234567890");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("appeared in a data breach");
+    await expect(page.getByRole("button", { name: "Update password" })).toBeVisible();
+  });
 });

@@ -12,7 +12,9 @@ import { PasswordRecoveryService } from './password-recovery.service';
 import { EmailChangeService } from './email-change.service';
 import { MfaService } from './mfa.service';
 import { decodeBase32, generateTotpCode } from './mfa-crypto';
+import { PasswordBreachService } from './password-breach.service';
 import { RegistrationService } from './registration.service';
+import { SecurityNotificationService } from './security-notification.service';
 import { SessionService } from './session.service';
 import { VerificationEmailService } from './verification-email.service';
 
@@ -30,6 +32,15 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
   const changedEmail = `${randomUUID()}@registration-change.test`;
   const networkAddress = `registration-test-${randomUUID()}`;
   const verificationTokens: string[] = [];
+  const notices: unknown[][] = [];
+  const notifications = {
+    notify: vi.fn((to: string, kind: string, detail?: string) => {
+      notices.push(detail === undefined ? [kind, to] : [kind, to, detail]);
+      return Promise.resolve();
+    }),
+  };
+  // No outbound calls from the test suite (DEC-098 is unit-tested).
+  const breaches = new PasswordBreachService(new ConfigService({ PASSWORD_BREACH_CHECK: 'disabled' }));
   const emailService = {
     sendVerification: vi.fn().mockImplementation((_email: string, value: string) => {
       verificationToken = value;
@@ -85,6 +96,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       new PasswordService(),
       new AuditService(prisma),
       emailService as never as VerificationEmailService,
+      breaches,
     );
   });
 
@@ -292,6 +304,8 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       new PasswordService(),
       new AuditService(prisma!),
       emailService as never as VerificationEmailService,
+      breaches,
+      notifications as never as SecurityNotificationService,
     );
     await recovery.requestRecovery(email, networkAddress);
     expect(recoveryToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -313,6 +327,8 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       networkAddress,
     );
     await expect(sessions.getActiveSession(login.token)).resolves.toBeNull();
+    // DEC-099: the account holder is told the password was reset.
+    expect(notices).toContainEqual(['password-reset', email]);
     await expect(
       authentication.login(
         email,
@@ -337,6 +353,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       new PasswordService(),
       new AuditService(prisma!),
       emailService as never as VerificationEmailService,
+      notifications as never as SecurityNotificationService,
     );
     await emailChange.requestChange(
       account!.id,
@@ -358,6 +375,8 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       consumedAt: null,
     });
     await emailChange.completeChange(emailChangeToken!, networkAddress);
+    // DEC-099: the previous address is told of the change.
+    expect(notices).toContainEqual(['email-changed', email, changedEmail]);
     await expect(sessions.getActiveSession(renewedLogin.token)).resolves.toBeNull();
     await expect(
       authentication.login(

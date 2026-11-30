@@ -23,7 +23,10 @@ function isValidDate(value: unknown): value is string {
 }
 
 export class AccountSessionApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code: string | null = null,
+  ) {
     super("The account session request failed.");
     this.name = "AccountSessionApiError";
   }
@@ -77,7 +80,13 @@ async function postAccount(path: string, csrfToken: string, body?: unknown): Pro
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new AccountSessionApiError(response.status);
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    throw new AccountSessionApiError(
+      response.status,
+      isRecord(body) && typeof body.code === "string" ? body.code : null,
+    );
+  }
   return response.status === 204 ? null : response.json();
 }
 
@@ -115,9 +124,24 @@ export async function completeMfaEnrollment(
   return value.recoveryCodes as string[];
 }
 
+export async function changePassword(
+  csrfToken: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ otherSessionsSignedOut: number }> {
+  const value = await postAccount("password/change", csrfToken, { currentPassword, newPassword });
+  const count = isRecord(value) && Number.isSafeInteger(value.otherSessionsSignedOut) ? (value.otherSessionsSignedOut as number) : 0;
+  return { otherSessionsSignedOut: count };
+}
+
 /** The status of a failed account request, or 0 for a network/parse failure. */
 export function accountErrorStatus(error: unknown): number {
   return error instanceof AccountSessionApiError ? error.status : 0;
+}
+
+/** The API's machine-readable reason (for example PASSWORD_BREACHED), if any. */
+export function accountErrorCode(error: unknown): string | null {
+  return error instanceof AccountSessionApiError ? error.code : null;
 }
 
 export function accountSessionError(error: unknown): string {

@@ -9,6 +9,7 @@ import { Prisma, UserAccountStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { INVALID_LINK_MESSAGE } from './registration.service';
+import { SecurityNotificationService } from './security-notification.service';
 import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { PasswordService } from './password.service';
@@ -43,6 +44,7 @@ export class EmailChangeService {
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
     private readonly email: VerificationEmailService,
+    private readonly notifications: SecurityNotificationService,
   ) {}
 
   async requestChange(
@@ -191,6 +193,7 @@ export class EmailChangeService {
     }
 
     let applied = false;
+    let previousEmail: string | null = null;
     try {
       applied = await this.prisma.$transaction(async (transaction) => {
         await transaction.$queryRaw<Array<{ locked: boolean }>>`
@@ -217,6 +220,11 @@ export class EmailChangeService {
           return false;
         }
 
+        const before = await transaction.userAccount.findUnique({
+          where: { id: challenge.userAccountId },
+          select: { email: true },
+        });
+        previousEmail = before?.email ?? null;
         const account = await transaction.userAccount.updateMany({
           where: {
             id: challenge.userAccountId,
@@ -284,6 +292,10 @@ export class EmailChangeService {
     }
     if (!applied) {
       throw new BadRequestException(INVALID_LINK_MESSAGE);
+    }
+    // DEC-099: the previous address learns of the change.
+    if (previousEmail && previousEmail !== challenge.newEmail) {
+      await this.notifications.notify(previousEmail, 'email-changed', challenge.newEmail);
     }
   }
 }

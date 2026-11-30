@@ -64,6 +64,8 @@ export default defineConfig({
         MFA_ENCRYPTION_KEY: process.env.E2E_MFA_ENCRYPTION_KEY,
         CSRF_SECRET: process.env.E2E_CSRF_SECRET,
         AUTH_RATE_LIMIT_SECRET: process.env.E2E_RATE_LIMIT_SECRET,
+        // No outbound calls from browser tests (DEC-098 is unit-tested).
+        PASSWORD_BREACH_CHECK: "disabled",
         NODE_ENV: "test",
       },
     },

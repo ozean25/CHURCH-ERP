@@ -115,3 +115,20 @@ test.describe("arriving at and leaving sign-in", () => {
     expect(await page.evaluate(() => window.sessionStorage.getItem("church-erp.activeOrganizationId"))).toBeNull();
   });
 });
+
+test.describe("registration", () => {
+  test("guides password length and explains a breached password", async ({ page }) => {
+    await stubApi(page, {
+      "POST /api/v1/auth/registration/request": { status: 400, body: { statusCode: 400, code: "PASSWORD_BREACHED" } },
+    });
+    await page.goto("/register");
+    await page.getByLabel("Email address").fill("new@example.test");
+    const password = page.getByLabel("Password", { exact: true });
+    await password.fill("password");
+    await expect(page.getByText("At least 15 characters (8 so far)")).toBeVisible();
+    await password.fill("password1234567890");
+    await page.getByLabel("Confirm password").fill("password1234567890");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("appeared in a data breach");
+  });
+});

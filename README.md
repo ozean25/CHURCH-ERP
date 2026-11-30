@@ -131,6 +131,18 @@ for an account whose email is not yet verified returns `403` with code
 `EMAIL_NOT_VERIFIED` and sends a fresh verification link (at most three an hour,
 DEC-095); a wrong password always gets the generic `401`.
 
+New passwords (registration, recovery and `POST /api/v1/auth/password/change`)
+are checked against known breaches with the Pwned Passwords range API
+(DEC-098): only the first five characters of the SHA-1 digest are sent, with
+padded responses. A breached password returns `400` with code
+`PASSWORD_BREACHED`; if the service is unreachable the password is accepted
+and the failure is logged. Set `PASSWORD_BREACH_CHECK=disabled` for isolated
+environments (the browser tests do). Changing the password signs out every
+other session and keeps the current one. Security notices (DEC-099) are emailed
+for password change or reset, two-step verification on or off, regenerated
+recovery codes, and email change (to the previous address); a delivery failure
+is logged and never undoes the change.
+
 Emailed links (email verification, password recovery, email change) return
 `400` when the link is invalid, expired or already used, so the page can say
 so; the tokens are unguessable, so this reveals nothing about accounts. Each

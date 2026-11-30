@@ -1658,3 +1658,15 @@ input {
     animation: none;
   }
 }
+
+/* Live new-password guidance. */
+.password-hint {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.password-hint-met {
+  color: var(--success);
+}

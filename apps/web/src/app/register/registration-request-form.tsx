@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BREACHED_PASSWORD_MESSAGE, PasswordHint } from "@/components/password-hint";
 import { PasswordInput } from "@/components/password-input";
 import { FormEvent, useState } from "react";
 
@@ -52,8 +53,13 @@ export function RegistrationRequestForm() {
         setPassword("");
         setPasswordConfirmation("");
       } else if (response.status === 400) {
+        const body = (await response.json().catch(() => null)) as { code?: string } | null;
         setHasError(true);
-        setMessage("Check the email address and use a password between 15 and 256 characters.");
+        setMessage(
+          body?.code === "PASSWORD_BREACHED"
+            ? BREACHED_PASSWORD_MESSAGE
+            : "Check the email address and use a password of at least 15 characters.",
+        );
       } else if (response.status === 429) {
         setHasError(true);
         setMessage("Too many requests. Please wait before trying again.");
@@ -123,6 +129,7 @@ export function RegistrationRequestForm() {
           <PasswordInput
             autoComplete="new-password"
             disabled={isSubmitting}
+            aria-describedby="registration-password-hint"
             id="registration-password"
             maxLength={256}
             minLength={15}
@@ -131,6 +138,7 @@ export function RegistrationRequestForm() {
             required
             value={password}
           />
+          <PasswordHint id="registration-password-hint" value={password} />
           <label htmlFor="registration-password-confirmation">
             Confirm password
           </label>
@@ -144,9 +152,6 @@ export function RegistrationRequestForm() {
             required
             value={passwordConfirmation}
           />
-          <p className="login-help">
-            Use a password between 15 and 256 characters.
-          </p>
           <button
             className="button button-primary login-submit"
             disabled={isSubmitting}

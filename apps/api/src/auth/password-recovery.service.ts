@@ -10,7 +10,9 @@ import { PrismaService } from '../database/prisma.service';
 import { INVALID_LINK_MESSAGE } from './registration.service';
 import { AuditService, AUTH_AUDIT_EVENT } from './audit.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
+import { PasswordBreachService } from './password-breach.service';
 import { PasswordService } from './password.service';
+import { SecurityNotificationService } from './security-notification.service';
 import { VerificationEmailService } from './verification-email.service';
 
 const RECOVERY_LIFETIME_MILLISECONDS = 30 * 60 * 1000;
@@ -30,6 +32,8 @@ export class PasswordRecoveryService {
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
     private readonly email: VerificationEmailService,
+    private readonly breaches: PasswordBreachService,
+    private readonly notifications: SecurityNotificationService,
   ) {}
 
   async requestRecovery(email: string, networkAddress: string): Promise<void> {
@@ -130,6 +134,7 @@ export class PasswordRecoveryService {
     ) {
       throw new BadRequestException(INVALID_LINK_MESSAGE);
     }
+    await this.breaches.assertNotBreached(password);
 
     const passwordHash = await this.passwords.hash(password);
     const now = new Date();
@@ -147,7 +152,7 @@ export class PasswordRecoveryService {
         data: { consumedAt: now },
       });
       if (claim.count !== 1) {
-        return false;
+        return null;
       }
 
       const account = await transaction.userAccount.updateMany({
@@ -162,7 +167,7 @@ export class PasswordRecoveryService {
         },
       });
       if (account.count !== 1) {
-        return false;
+        return null;
       }
 
       await transaction.passwordRecoveryChallenge.updateMany({
@@ -202,10 +207,15 @@ export class PasswordRecoveryService {
         },
         transaction,
       );
-      return true;
+      const updated = await transaction.userAccount.findUnique({
+        where: { id: challenge.userAccountId },
+        select: { email: true },
+      });
+      return updated?.email ?? null;
     });
     if (!applied) {
       throw new BadRequestException(INVALID_LINK_MESSAGE);
     }
+    await this.notifications.notify(applied, 'password-reset');
   }
 }

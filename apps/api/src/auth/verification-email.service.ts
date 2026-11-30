@@ -6,6 +6,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
+type OutgoingMessage = { from: string; to: string; subject: string; text: string };
+
 @Injectable()
 export class VerificationEmailService {
   private readonly logger = new Logger(VerificationEmailService.name);
@@ -48,6 +50,42 @@ export class VerificationEmailService {
     );
   }
 
+  /**
+   * A notice about a change to the account (DEC-099). It carries no token;
+   * it says what changed and what to do if it was not the account holder.
+   */
+  async sendSecurityNotice(
+    email: string,
+    subject: string,
+    paragraphs: string[],
+  ): Promise<void> {
+    const operation = 'security-notice';
+    const unavailableMessage = 'Security notices are temporarily unavailable.';
+    const { smtpUrl, from, appOrigin } = this.resolveConfiguration(
+      operation,
+      unavailableMessage,
+    );
+    const recoverUrl = new URL('/forgot-password', appOrigin).toString();
+    const securityUrl = new URL('/app/security', appOrigin).toString();
+    await this.deliver(
+      smtpUrl,
+      {
+        from,
+        to: email,
+        subject,
+        text: [
+          ...paragraphs.flatMap((paragraph) => [paragraph, '']),
+          `If this was not you, reset your password now: ${recoverUrl}`,
+          `Review your account security: ${securityUrl}`,
+          '',
+          'This is an automatic security message from Church ERP.',
+        ].join('\n'),
+      },
+      operation,
+      unavailableMessage,
+    );
+  }
+
   private async sendAuthenticationLink(
     email: string,
     token: string,
@@ -57,6 +95,35 @@ export class VerificationEmailService {
     expiryNotice: string,
     unavailableMessage: string,
   ): Promise<void> {
+    const { smtpUrl, from, appOrigin } = this.resolveConfiguration(
+      path,
+      unavailableMessage,
+    );
+    const authenticationUrl = new URL(`/${path}`, appOrigin);
+    authenticationUrl.searchParams.set('token', token);
+    await this.deliver(
+      smtpUrl,
+      {
+        from,
+        to: email,
+        subject,
+        text: [
+          instruction,
+          '',
+          authenticationUrl.toString(),
+          '',
+          expiryNotice,
+        ].join('\n'),
+      },
+      path,
+      unavailableMessage,
+    );
+  }
+
+  private resolveConfiguration(
+    path: string,
+    unavailableMessage: string,
+  ): { smtpUrl: string; from: string; appOrigin: string } {
     const smtpUrl = this.config.get<string>('SMTP_URL');
     const from = this.config.get<string>('EMAIL_FROM');
     const publicAppUrl = this.config.get<string>('PUBLIC_APP_URL');
@@ -77,7 +144,6 @@ export class VerificationEmailService {
       throw new ServiceUnavailableException(unavailableMessage);
     }
 
-    let appOrigin: string;
     try {
       const parsed = new URL(publicAppUrl);
       if (
@@ -86,7 +152,7 @@ export class VerificationEmailService {
       ) {
         throw new TypeError('Invalid public application origin.');
       }
-      appOrigin = parsed.origin;
+      return { smtpUrl, from, appOrigin: parsed.origin };
     } catch {
       this.logger.error(
         JSON.stringify({
@@ -97,24 +163,17 @@ export class VerificationEmailService {
       );
       throw new ServiceUnavailableException(unavailableMessage);
     }
+  }
 
-    const authenticationUrl = new URL(`/${path}`, appOrigin);
-    authenticationUrl.searchParams.set('token', token);
+  private async deliver(
+    smtpUrl: string,
+    message: OutgoingMessage,
+    path: string,
+    unavailableMessage: string,
+  ): Promise<void> {
     const transport = nodemailer.createTransport(smtpUrl);
-
     try {
-      await transport.sendMail({
-        from,
-        to: email,
-        subject,
-        text: [
-          instruction,
-          '',
-          authenticationUrl.toString(),
-          '',
-          expiryNotice,
-        ].join('\n'),
-      });
+      await transport.sendMail(message);
     } catch (error) {
       const errorCode =
         typeof error === 'object' &&
