@@ -91,6 +91,10 @@ logging or sharing SMTP credentials, tokens, or recipient details.
 The runtime login must remain a non-owner, non-superuser role without
 `BYPASSRLS`. The migration connection is separate from the runtime connection.
 Production deployments should use `db:migrate:deploy`, never `migrate dev`.
+Some database objects cannot be expressed in `schema.prisma` (for example the
+partial unique index on active organization assignments, RLS policies,
+functions and triggers). They live only in reviewed migrations; do not accept a
+`migrate dev` diff that would drop them.
 Restrict `CORS_ORIGINS` to the exact web origins that need browser access.
 The local bootstrap script is for a developer workstation only; production
 role passwords must be provisioned through the deployment secret manager.

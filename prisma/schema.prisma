@@ -287,7 +287,13 @@ model OrganizationAssignment {
   userAccount   UserAccount      @relation(fields: [userAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   organization  Organization     @relation(fields: [organizationId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
 
-  @@unique([userAccountId, organizationId], map: "organization_assignments_account_organization_key")
+  // One ACTIVE assignment per account and organization (DEC-085) is enforced
+  // by the partial unique index
+  // "organization_assignments_active_account_organization_key"
+  // (WHERE revoked_at IS NULL), created in migration
+  // 20261130140000_assignment_administration. Prisma cannot express partial
+  // indexes, so it is not declared here; do not let `prisma migrate dev`
+  // drop it. Revoked rows are retained as history.
   @@index([tenantId, organizationId, revokedAt], map: "organization_assignments_tenant_org_revoked_idx")
   @@map("organization_assignments")
 }
