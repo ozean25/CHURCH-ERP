@@ -4,6 +4,14 @@ export type WorkspaceSection = {
   icon: string;
   description: string;
   group?: "administration" | "account";
+  /**
+   * Live sections backed by permission-checked API routes. The section is
+   * shown when the verified organization context grants any one of these.
+   * This is a usability aid only: the API enforces every permission, and each
+   * screen shows its own not-permitted state if reached directly. Preview-only
+   * sections have no permissions yet and are not filtered.
+   */
+  requiresAnyPermission?: readonly string[];
 };
 
 export const workspaceSections: WorkspaceSection[] = [
@@ -18,6 +26,7 @@ export const workspaceSections: WorkspaceSection[] = [
     label: "Members",
     icon: "members",
     description: "Find and review membership records.",
+    requiresAnyPermission: ["member.read", "member.read.own"],
   },
   {
     slug: "requests",
@@ -30,6 +39,7 @@ export const workspaceSections: WorkspaceSection[] = [
     label: "Transfers",
     icon: "transfers",
     description: "Follow membership transfer requests.",
+    requiresAnyPermission: ["transfer.read", "transfer.read.own"],
   },
   {
     slug: "attendance",
@@ -92,6 +102,7 @@ export const workspaceSections: WorkspaceSection[] = [
     label: "Assignments and roles",
     icon: "assignments",
     description: "Give people a role in this organization or remove it.",
+    requiresAnyPermission: ["organization.assignment.read"],
     group: "administration",
   },
   {
@@ -137,3 +148,18 @@ export const workspaceSections: WorkspaceSection[] = [
     group: "account",
   },
 ];
+
+/**
+ * Whether to list a section in the navigation. `permissions` is null when the
+ * organization context is unknown (signed out, none selected, or not yet
+ * loaded); then every section is listed and each screen explains its state.
+ */
+export function isSectionVisible(
+  section: WorkspaceSection,
+  permissions: readonly string[] | null,
+): boolean {
+  if (!section.requiresAnyPermission || permissions === null) return true;
+  return section.requiresAnyPermission.some((permission) =>
+    permissions.includes(permission),
+  );
+}

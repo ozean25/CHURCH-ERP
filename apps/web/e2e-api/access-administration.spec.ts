@@ -68,6 +68,11 @@ test("a Membership Secretary signs in and gets exactly their role's access", asy
 
   await page.getByRole("link", { name: "Open workspace" }).click();
   await expect(page.getByText("The organization summary is not part of your role.")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main workspace" });
+  await expect(nav.getByRole("link", { name: "Assignments and roles", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Members", exact: true })).toHaveCount(1);
+
+  // Hidden from the menu, still enforced by the API when reached directly.
 
   await page.goto("/app/assignments");
   await expect(page.getByRole("main").getByText("Not available for your role")).toBeVisible();
@@ -80,6 +85,9 @@ test("an administrator signs in with MFA, assigns and removes a role, and both a
   await expect(page.locator(".organization-details").getByText("Tenant", { exact: true })).toBeVisible();
 
   await page.goto("/app/assignments");
+  await expect(
+    page.getByRole("navigation", { name: "Main workspace" }).getByRole("link", { name: "Assignments and roles", exact: true }),
+  ).toHaveCount(1);
   const table = page.getByRole("table");
   await expect(table.getByRole("row", { name: new RegExp(admin.email) }).getByText("You", { exact: true })).toBeVisible();
   await expect(table.getByText(secretary.email)).toBeVisible();
