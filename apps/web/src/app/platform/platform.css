@@ -66,15 +66,15 @@
 }
 
 .platform-context small {
-  color: #8491a0;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.1em;
 }
 
 .platform-context strong {
   color: #33475b;
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .platform-sidebar nav {
@@ -85,8 +85,8 @@
 
 .platform-sidebar nav > p {
   margin: 0 10px 8px;
-  color: #8491a0;
-  font-size: 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
 }
@@ -98,7 +98,7 @@
   gap: 11px;
   border-radius: 7px;
   color: #617083;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   padding: 8px 10px;
 }
@@ -129,13 +129,13 @@
 }
 
 .platform-sidebar-foot span {
-  color: #8a96a2;
-  font-size: 9px;
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .platform-sidebar-foot a {
   color: #456b89;
-  font-size: 9px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -163,8 +163,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #8793a0;
-  font-size: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .platform-crumb strong {
@@ -179,7 +179,7 @@
   border-radius: 999px;
   background: #fcf9f2;
   color: #765d2b;
-  font-size: 9px;
+  font-size: 14px;
   font-weight: 700;
   padding: 6px 9px;
 }
@@ -216,12 +216,12 @@
 .platform-warning strong,
 .platform-note strong {
   flex: 0 0 auto;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .platform-warning span,
 .platform-note span {
-  font-size: 9px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -235,8 +235,8 @@
 
 .platform-heading p {
   margin: 0 0 7px;
-  color: #71849a;
-  font-size: 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
 }
@@ -251,8 +251,8 @@
 .platform-heading span {
   display: block;
   margin-top: 7px;
-  color: #718092;
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: 15px;
 }
 
 .platform-section-caption {
@@ -260,8 +260,8 @@
   justify-content: space-between;
   gap: 12px;
   margin: 0 1px 9px;
-  color: #8793a0;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .platform-section-caption span:first-child {
@@ -292,20 +292,20 @@
 }
 
 .platform-metric > span {
-  color: #748397;
-  font-size: 9px;
+  color: var(--text-secondary);
+  font-size: 14px;
   font-weight: 600;
 }
 
 .platform-metric strong {
   color: #253b50;
-  font-size: 25px;
+  font-size: 28px;
   letter-spacing: -0.04em;
 }
 
 .platform-metric small {
-  color: #8995a1;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .platform-overview-grid {
@@ -330,19 +330,19 @@
 .platform-panel-heading h2 {
   margin: 0;
   color: #33495e;
-  font-size: 12px;
+  font-size: 18px;
 }
 
 .platform-panel-heading p {
   margin: 4px 0 0;
-  color: #8793a0;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .platform-panel-heading > a {
   flex: 0 0 auto;
   color: #456b89;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -352,8 +352,8 @@
   border: 1px solid #e2e8ee;
   border-radius: 5px;
   background: #fff;
-  color: #758496;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   padding: 0 9px;
 }
 
@@ -392,18 +392,18 @@
 
 .platform-alert strong {
   color: #485c70;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .platform-alert small {
-  color: #8995a1;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .platform-alert em {
   flex: 0 0 auto;
-  color: #8793a0;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-style: normal;
 }
 
@@ -421,12 +421,12 @@
 
 .platform-boundary-list strong {
   color: #485c70;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .platform-boundary-list span {
-  color: #8995a1;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -453,8 +453,8 @@
 .platform-table th {
   height: 36px;
   background: #f8fafb;
-  color: #85919e;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 700;
   padding: 0 12px;
 }
@@ -463,21 +463,21 @@
   height: 51px;
   border-top: 1px solid #eff2f5;
   color: #627285;
-  font-size: 8px;
+  font-size: 12px;
   padding: 0 12px;
 }
 
 .platform-table td strong {
   color: #40556a;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .platform-status {
   display: inline-flex;
   border-radius: 999px;
   background: #f0f3f5;
-  color: #6e7c89;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   padding: 5px 8px;
 }
 
@@ -503,12 +503,12 @@
 
 .platform-boundary-cards strong {
   color: #40556a;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .platform-boundary-cards span {
-  color: #8793a0;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -537,17 +537,17 @@
 
 .platform-config-list strong {
   color: #40556a;
-  font-size: 9px;
+  font-size: 14px;
 }
 
 .platform-config-list small {
-  color: #8a96a2;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .platform-config-value {
-  color: #6f7f90;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .platform-config-list button {
@@ -555,8 +555,8 @@
   border: 1px solid #e3e8ed;
   border-radius: 5px;
   background: #fff;
-  color: #7d8996;
-  font-size: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
   padding: 0 9px;
 }
 
@@ -616,7 +616,7 @@
     place-items: center;
     border: 0;
     background: transparent;
-    color: #68798b;
+    color: var(--text-secondary);
     font-size: 23px;
   }
 
@@ -642,7 +642,7 @@
     flex: 1;
     overflow: hidden;
     gap: 6px;
-    font-size: 9px;
+    font-size: 14px;
     white-space: nowrap;
   }
 
@@ -690,11 +690,11 @@
 
 @media (max-width: 420px) {
   .platform-heading h1 {
-    font-size: 25px;
+    font-size: 28px;
   }
 
   .platform-heading span {
-    font-size: 10px;
+    font-size: 14px;
   }
 
   .platform-metrics {
@@ -707,7 +707,7 @@
   }
 
   .platform-metric strong {
-    font-size: 22px;
+    font-size: 28px;
   }
 
   .platform-config-list > div {
