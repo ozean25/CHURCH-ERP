@@ -10,6 +10,12 @@ import {
   memberStatusLabel,
   type MemberRecord,
 } from "./members-api";
+import {
+  MemberCorrectionForm,
+  MemberHistoryPanel,
+  MemberStatusActions,
+} from "./member-record-actions";
+import { useOrganizationPermissions } from "./organization-permissions";
 
 const noOrganizationUpdates = () => () => undefined;
 const getServerOrganizationId = () => null;
@@ -34,6 +40,11 @@ export function MemberRecordScreen({ memberId }: { memberId: string }) {
   const member = currentResponse?.member ?? null;
   const error = currentResponse?.error ?? "";
   const isLoading = Boolean(requestKey && !currentResponse);
+  const permissions = useOrganizationPermissions(organizationId) ?? [];
+  const canManageStatus = permissions.includes("membership.status.manage");
+  const canCorrect = permissions.includes("member.update");
+  const canReadHistory = permissions.includes("membership.history.read");
+  const reload = () => setRefresh((current) => current + 1);
 
   useEffect(() => {
     if (!organizationId || !requestKey) {
@@ -140,13 +151,38 @@ export function MemberRecordScreen({ memberId }: { memberId: string }) {
               ) : null}
             </dl>
           </section>
-          <div className="workspace-inline-notice">
-            <strong>Read-only profile</strong>
-            <span>
-              Editing, contact details, date of birth, and membership history are
-              not available through this API.
-            </span>
-          </div>
+          {organizationId && canManageStatus ? (
+            <MemberStatusActions
+              member={member}
+              onChanged={reload}
+              organizationId={organizationId}
+            />
+          ) : null}
+          {organizationId && canCorrect ? (
+            <MemberCorrectionForm
+              // Remount with fresh values whenever the record changes.
+              key={JSON.stringify([member.person, member.membershipNumber, member.joinedAt, member.status])}
+              member={member}
+              onChanged={reload}
+              organizationId={organizationId}
+            />
+          ) : null}
+          {organizationId && canReadHistory ? (
+            <MemberHistoryPanel
+              memberId={member.id}
+              organizationId={organizationId}
+              refreshKey={refresh}
+            />
+          ) : null}
+          {!canManageStatus && !canCorrect ? (
+            <div className="workspace-inline-notice">
+              <strong>Read-only profile</strong>
+              <span>
+                Contact details and date of birth are not collected. Only a
+                Membership Secretary can change member records.
+              </span>
+            </div>
+          ) : null}
         </>
       ) : null}
     </>

@@ -13,12 +13,13 @@ import {
   type MemberList,
   type MemberStatus,
 } from "./members-api";
+import { useOrganizationPermissions } from "./organization-permissions";
 
 const PAGE_SIZE = 25;
 const noOrganizationUpdates = () => () => undefined;
 const getServerOrganizationId = () => null;
 
-function MemberPageHeading() {
+function MemberPageHeading({ canAdd }: { canAdd: boolean }) {
   return (
     <div className="workspace-page-heading">
       <div>
@@ -28,15 +29,12 @@ function MemberPageHeading() {
           Search and review membership records within this organization.
         </p>
       </div>
-      <button
-        className="workspace-primary-button"
-        disabled
-        title="Member creation is not available yet"
-        type="button"
-      >
-        <span aria-hidden="true">+</span>
-        Add member
-      </button>
+      {canAdd ? (
+        <Link className="workspace-primary-button" href="/app/members/new">
+          <span aria-hidden="true">+</span>
+          Add member
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -52,6 +50,7 @@ export function MembersScreen() {
     getActiveOrganizationId,
     getServerOrganizationId,
   );
+  const canAdd = (useOrganizationPermissions(organizationId) ?? []).includes("member.create");
   const requestKey = organizationId
     ? JSON.stringify([organizationId, page, debouncedQuery, status, refresh])
     : null;
@@ -114,7 +113,7 @@ export function MembersScreen() {
 
   return (
     <>
-      <MemberPageHeading />
+      <MemberPageHeading canAdd={canAdd} />
       <div className="workspace-section-caption">
         <span>Organization member directory</span>
         <span>Results are checked against your current access</span>

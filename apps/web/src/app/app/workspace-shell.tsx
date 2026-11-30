@@ -660,7 +660,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <span className="workspace-preview-pill">
               <span aria-hidden="true" />
               {isMemberReadSection
-                ? "Read-only data"
+                ? "Live data"
                 : isAccountReadSection
                   ? "Account status"
                   : "UI preview"}
@@ -686,8 +686,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               {isMemberReadSection ? (
                 <>
                   <strong>Protected member data.</strong> Member records are
-                  loaded only after the API verifies your sign-in, organization
-                  assignment, and read permission.
+                  shown and changed only after the API verifies your sign-in,
+                  organization role and the permission for each action.
                 </>
               ) : isAccountReadSection ? (
                 <>
