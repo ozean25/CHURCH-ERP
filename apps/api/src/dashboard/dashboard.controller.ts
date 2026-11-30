@@ -1,34 +1,24 @@
-import {
-  Controller,
-  ForbiddenException,
-  Get,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Req, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
-import {
-  ORGANIZATION_PERMISSION,
-} from '../tenant/organization-authorization.service';
-import { AuthorizedTenantRequest, TenantGuard } from '../tenant/tenant.guard';
+import { OrganizationContextRequest } from '../authorization/organization-context';
+import { OrganizationContextGuard } from '../authorization/organization-context.guard';
+import { PERMISSION } from '../authorization/permissions';
+import { RequirePermissions } from '../authorization/require-permissions.decorator';
 import { DashboardService } from './dashboard.service';
 
 @Controller('dashboard')
-@UseGuards(SessionAuthGuard, TenantGuard)
+@UseGuards(SessionAuthGuard, OrganizationContextGuard)
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
   @Get('summary')
-  getSummary(@Req() request: AuthorizedTenantRequest) {
-    if (!(request.permissions ?? []).includes(ORGANIZATION_PERMISSION.READ)) {
-      throw new ForbiddenException(
-        'Organization dashboard access is not authorized.',
-      );
-    }
-
+  @RequirePermissions(PERMISSION.ORGANIZATION_READ)
+  getSummary(@Req() request: OrganizationContextRequest) {
+    const context = request.organizationContext!;
     return this.dashboard.getSummary(
-      request.tenantId!,
-      request.organizationId!,
-      request.authenticatedSession!.userAccountId,
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
     );
   }
 }

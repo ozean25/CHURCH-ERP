@@ -9,8 +9,7 @@ import {
 } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from './prisma.service';
-import { OrganizationAuthorizationService } from '../tenant/organization-authorization.service';
-import { MemberAuthorizationService } from '../members/member-authorization.service';
+import { OrganizationContextService } from '../authorization/organization-context.service';
 import { MembersService } from '../members/members.service';
 
 const runtimeDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
@@ -312,9 +311,9 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           });
         });
 
-        const authorization = new MemberAuthorizationService(runtime!);
+        const authorization = new OrganizationContextService(runtime!);
         const members = new MembersService(runtime!);
-        const staffContext = await authorization.resolveReadContext(
+        const staffContext = await authorization.resolve(
           staffAccountId,
           organizationIds[0],
         );
@@ -327,7 +326,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           staffMembershipId,
         ]);
 
-        const memberContext = await authorization.resolveReadContext(
+        const memberContext = await authorization.resolve(
           memberAccountId,
           organizationIds[0],
         );
@@ -340,17 +339,17 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
         ).rejects.toThrow('Member was not found.');
 
         await expect(
-          authorization.resolveReadContext(
+          authorization.resolve(
             staffAccountId,
             otherOrganizationId,
           ),
-        ).rejects.toThrow('Membership access is not authorized.');
+        ).rejects.toThrow('Organization access is not authorized.');
         await expect(
-          authorization.resolveReadContext(
+          authorization.resolve(
             staffAccountId,
             organizationIds[1],
           ),
-        ).rejects.toThrow('Membership access is not authorized.');
+        ).rejects.toThrow('Organization access is not authorized.');
 
         const organizationIsolatedRecords =
           await runtime!.withTenantOrganizationAndUserAccount(
@@ -435,7 +434,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
       const setup = new PrismaClient({
         datasources: { db: { url: setupDatabaseUrl! } },
       });
-      const authorization = new OrganizationAuthorizationService(runtime!);
+      const authorization = new OrganizationContextService(runtime!);
       const userAccountIds = [randomUUID(), randomUUID(), randomUUID()];
       const organizationToTenant = [
         { organizationId: organizationIds[0], tenantId: tenantIds[0] },
@@ -551,15 +550,16 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
         expect(available.map(({ id }) => id)).toEqual([organizationIds[0]]);
 
         await expect(
-          authorization.resolveContext(userAccountIds[0], organizationIds[0]),
+          authorization.resolve(userAccountIds[0], organizationIds[0]),
         ).resolves.toMatchObject({
           organizationId: organizationIds[0],
           tenantId: tenantIds[0],
           role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
-          permissions: ['organization.read'],
+          personId: null,
+          permissions: ['organization.read', 'member.read'],
         });
         await expect(
-          authorization.resolveContext(userAccountIds[0], organizationIds[1]),
+          authorization.resolve(userAccountIds[0], organizationIds[1]),
         ).rejects.toThrow('Organization access is not authorized.');
 
         const duplicateBootstrap = runBootstrap(
@@ -594,7 +594,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
         });
 
         await expect(
-          authorization.resolveContext(userAccountIds[0], organizationIds[0]),
+          authorization.resolve(userAccountIds[0], organizationIds[0]),
         ).rejects.toThrow('Organization access is not authorized.');
         await expect(
           authorization.listAvailableOrganizations(userAccountIds[0]),

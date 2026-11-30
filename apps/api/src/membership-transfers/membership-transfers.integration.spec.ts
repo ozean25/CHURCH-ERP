@@ -8,7 +8,7 @@ import {
 } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditService } from '../auth/audit.service';
-import { MemberAuthorizationService } from '../members/member-authorization.service';
+import { OrganizationContextService } from '../authorization/organization-context.service';
 import { PrismaService } from '../database/prisma.service';
 import { MembershipTransfersService } from './membership-transfers.service';
 
@@ -309,24 +309,24 @@ describe.skipIf(!integrationTestsEnabled)(
       'enforces the two-stage workflow, member disclosure, atomic completion, and one-open-transfer constraint',
       async () => {
         const client = runtime!;
-        const authorization = new MemberAuthorizationService(client);
+        const authorization = new OrganizationContextService(client);
         const service = new MembershipTransfersService(
           client,
           new AuditService(client),
         );
-        const memberContext = await authorization.resolveReadContext(
+        const memberContext = await authorization.resolve(
           memberAccountId,
           sourceOrganizationId,
         );
-        const initiatingContext = await authorization.resolveReadContext(
+        const initiatingContext = await authorization.resolve(
           initiatingSecretaryId,
           sourceOrganizationId,
         );
-        const sourceReviewContext = await authorization.resolveReadContext(
+        const sourceReviewContext = await authorization.resolve(
           sourceReviewerId,
           sourceOrganizationId,
         );
-        const receivingContext = await authorization.resolveReadContext(
+        const receivingContext = await authorization.resolve(
           receivingSecretaryId,
           targetOrganizationId,
         );

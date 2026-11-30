@@ -1,13 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { TenantModule } from '../tenant/tenant.module';
-import { TenantGuard } from '../tenant/tenant.guard';
+import { AuthorizationModule } from '../authorization/authorization.module';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 
 @Module({
-  imports: [AuthModule, TenantModule],
+  imports: [AuthorizationModule],
   controllers: [DashboardController],
-  providers: [DashboardService, TenantGuard],
+  providers: [DashboardService],
 })
 export class DashboardModule {}

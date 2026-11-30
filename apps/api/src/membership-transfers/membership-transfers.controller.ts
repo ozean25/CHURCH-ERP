@@ -13,10 +13,12 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { AuthenticatedRequest, SessionAuthGuard } from '../auth/session-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CsrfGuard } from '../auth/csrf.guard';
-import { MemberAccessGuard } from '../members/member-access.guard';
-import { MemberReadRequest } from '../members/member-read-context';
+import { OrganizationContextRequest } from '../authorization/organization-context';
+import { OrganizationContextGuard } from '../authorization/organization-context.guard';
+import { PERMISSION } from '../authorization/permissions';
+import { RequirePermissions } from '../authorization/require-permissions.decorator';
 import {
   CreateMembershipTransferDto,
   ListMembershipTransfersQueryDto,
@@ -24,7 +26,7 @@ import {
 } from './membership-transfers.dto';
 import { MembershipTransfersService } from './membership-transfers.service';
 
-type MembershipTransferRequest = MemberReadRequest & AuthenticatedRequest;
+type MembershipTransferRequest = OrganizationContextRequest;
 
 @Controller('membership-transfers')
 @UsePipes(
@@ -34,42 +36,57 @@ type MembershipTransferRequest = MemberReadRequest & AuthenticatedRequest;
     forbidNonWhitelisted: true,
   }),
 )
-@UseGuards(SessionAuthGuard, MemberAccessGuard)
+@UseGuards(SessionAuthGuard, OrganizationContextGuard)
 export class MembershipTransfersController {
   constructor(private readonly transfers: MembershipTransfersService) {}
 
   @Get('organizations')
+  @RequirePermissions(
+    PERMISSION.TRANSFER_INITIATE_OWN,
+    PERMISSION.TRANSFER_INITIATE_ON_BEHALF,
+  )
   listOrganizations(@Req() request: MembershipTransferRequest) {
-    return this.transfers.listOrganizations(request.memberReadContext!);
+    return this.transfers.listOrganizations(request.organizationContext!);
   }
 
   @Get()
+  @RequirePermissions(PERMISSION.TRANSFER_READ, PERMISSION.TRANSFER_READ_OWN)
   listTransfers(
     @Req() request: MembershipTransferRequest,
     @Query() query: ListMembershipTransfersQueryDto,
   ) {
-    return this.transfers.listTransfers(request.memberReadContext!, query);
+    return this.transfers.listTransfers(request.organizationContext!, query);
   }
 
   @Post()
+  @RequirePermissions(
+    PERMISSION.TRANSFER_INITIATE_OWN,
+    PERMISSION.TRANSFER_INITIATE_ON_BEHALF,
+  )
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard)
   createTransfer(
     @Req() request: MembershipTransferRequest,
     @Body() body: CreateMembershipTransferDto,
   ) {
-    return this.transfers.createTransfer(request.memberReadContext!, body);
+    return this.transfers.createTransfer(request.organizationContext!, body);
   }
 
   @Get(':transferId')
+  @RequirePermissions(PERMISSION.TRANSFER_READ, PERMISSION.TRANSFER_READ_OWN)
   getTransfer(
     @Req() request: MembershipTransferRequest,
     @Param('transferId', new ParseUUIDPipe({ version: '4' })) transferId: string,
   ) {
-    return this.transfers.getTransfer(request.memberReadContext!, transferId);
+    return this.transfers.getTransfer(request.organizationContext!, transferId);
   }
 
   @Post(':transferId/review')
+  @RequirePermissions(
+    PERMISSION.TRANSFER_SOURCE_RELEASE,
+    PERMISSION.TRANSFER_ACCEPT,
+    PERMISSION.TRANSFER_REJECT,
+  )
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard)
   reviewTransfer(
@@ -78,7 +95,7 @@ export class MembershipTransfersController {
     @Body() body: ReviewMembershipTransferDto,
   ) {
     return this.transfers.reviewTransfer(
-      request.memberReadContext!,
+      request.organizationContext!,
       transferId,
       body.decision,
     );

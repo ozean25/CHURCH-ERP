@@ -13,7 +13,11 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { AuditService } from '../auth/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { MemberReadContext } from '../members/member-authorization.service';
+import { OrganizationContext } from '../authorization/organization-context';
+import {
+  MEMBER_SELF_PERMISSIONS,
+  permissionsForRole,
+} from '../authorization/permissions';
 import { MembershipTransfersService } from './membership-transfers.service';
 
 const userAccountId = '11111111-1111-4111-8111-111111111111';
@@ -24,12 +28,13 @@ const membershipId = '55555555-5555-4555-8555-555555555555';
 const transferId = '66666666-6666-4666-8666-666666666666';
 const personId = '77777777-7777-4777-8777-777777777777';
 
-const secretaryContext: MemberReadContext = {
+const secretaryContext: OrganizationContext = {
   userAccountId,
   tenantId,
   organizationId: sourceOrganizationId,
   role: OrganizationRole.MEMBERSHIP_SECRETARY,
   personId: null,
+  permissions: permissionsForRole(OrganizationRole.MEMBERSHIP_SECRETARY),
 };
 
 function createHarness() {
@@ -123,6 +128,7 @@ describe('MembershipTransfersService', () => {
       ...secretaryContext,
       role: OrganizationRole.MEMBER,
       personId,
+      permissions: [...MEMBER_SELF_PERMISSIONS],
     };
 
     await expect(

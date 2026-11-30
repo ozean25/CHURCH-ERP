@@ -18,9 +18,10 @@ import {
   MAX_MEMBER_PAGE_SIZE,
 } from './members.dto';
 import {
-  MEMBER_READ_ROLES,
-  MemberReadContext,
-} from './member-authorization.service';
+  hasPermission,
+  OrganizationContext,
+} from '../authorization/organization-context';
+import { PERMISSION } from '../authorization/permissions';
 
 const ACCESS_DENIED_MESSAGE = 'Membership access is not authorized.';
 
@@ -62,7 +63,7 @@ function toMemberSummary(record: MemberSummaryRecord) {
 export class MembersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listMembers(context: MemberReadContext, query: ListMembersQueryDto) {
+  async listMembers(context: OrganizationContext, query: ListMembersQueryDto) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_MEMBER_PAGE_SIZE;
     if (
@@ -120,7 +121,7 @@ export class MembersService {
     );
   }
 
-  async getMember(context: MemberReadContext, memberId: string) {
+  async getMember(context: OrganizationContext, memberId: string) {
     return this.prisma.withTenantOrganizationAndUserAccount(
       context.tenantId,
       context.organizationId,
@@ -168,7 +169,7 @@ export class MembersService {
   }
 
   private buildWhere(
-    context: MemberReadContext,
+    context: OrganizationContext,
     query: ListMembersQueryDto,
   ): Prisma.MembershipWhereInput {
     const where: Prisma.MembershipWhereInput = {
@@ -226,7 +227,7 @@ export class MembersService {
 
   private async assertCurrentAccess(
     transaction: Prisma.TransactionClient,
-    context: MemberReadContext,
+    context: OrganizationContext,
   ): Promise<void> {
     const organization = await transaction.organization.findFirst({
       where: {
@@ -273,7 +274,7 @@ export class MembersService {
       return;
     }
 
-    if (!MEMBER_READ_ROLES.includes(context.role)) {
+    if (!hasPermission(context, PERMISSION.MEMBER_READ)) {
       throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
     }
 

@@ -128,23 +128,33 @@ email changes invalidate pending MFA login challenges; password recovery does
 not disable MFA. The API provides MFA enrollment and login endpoints under
 `/api/v1/auth/mfa/` and `/api/v1/auth/login/mfa`.
 
-The initial privileged MFA policy applies to organization owners/administrators
-and platform support accounts. Organization assignments now exist, but
-role-based MFA enforcement and platform-support access are not implemented;
-account enrollment and MFA sign-in alone do not enforce that policy.
+Organization Administrator and Pastor/Church Leader assignments are usable only
+when the account has an enrolled authenticator (DEC-082). The API enforces this
+on every organization-scoped request; such an assignment without MFA is
+omitted from the organization list and denied with a 403. Platform-support
+access is not implemented.
 
 ## Organization access foundation
 
-`GET /api/v1/tenants/available-organizations` lists active organizations for
-which the signed-in account has an active assignment. Select an organization
-for the guarded tenant read endpoints with the `x-organization-id` header.
-The API derives tenant context from the verified assignment; it never trusts a
-client-supplied tenant ID. The current endpoints are `GET
-/api/v1/tenants/current` and
-`GET /api/v1/tenants/current/organizations`.
-Only `organization.read` is currently authorized, for organization
-administrators, pastors/church leaders, and read-only auditors. All other roles
-remain denied on these organization metadata endpoints.
+Authorization is centralized in `apps/api/src/authorization/`.
+`permissions.ts` holds the executable role-to-permission matrix (the only place
+roles are mapped to permissions) and the privileged-MFA role list. Every
+organization-scoped route uses `OrganizationContextGuard` and declares the
+permissions it requires with `@RequirePermissions(...)`; a route without a
+declaration is denied, and a unit test fails if one is missing.
+
+`GET /api/v1/tenants/available-organizations` lists active organizations in
+which the signed-in account holds an active assignment that grants at least
+one permission, with the role and its permissions. Select an organization with
+the `x-organization-id` header. The API derives tenant context from the
+verified assignment, or from an explicit account/person link for member
+self-service. It never trusts a client-supplied tenant ID.
+`GET /api/v1/tenants/current/context` returns the organization identity and the
+caller's verified role and permissions for any resolvable context.
+`GET /api/v1/tenants/current` and `GET /api/v1/tenants/current/organizations`
+require `organization.read` (Organization Administrators, Pastors/Church
+Leaders, and Read-only Auditors). Organization-assignment administration
+routes exist but no role is granted their permissions yet.
 
 ## Member directory read foundation
 

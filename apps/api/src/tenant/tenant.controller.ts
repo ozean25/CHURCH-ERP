@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -18,12 +17,15 @@ import { IsEnum, IsUUID } from 'class-validator';
 import { OrganizationRole } from '@prisma/client';
 import { AuthenticatedRequest, SessionAuthGuard } from '../auth/session-auth.guard';
 import { CsrfGuard } from '../auth/csrf.guard';
+import { OrganizationContextRequest } from '../authorization/organization-context';
+import { OrganizationContextGuard } from '../authorization/organization-context.guard';
+import { OrganizationContextService } from '../authorization/organization-context.service';
+import { PERMISSION } from '../authorization/permissions';
 import {
-  ORGANIZATION_PERMISSION,
-  OrganizationAuthorizationService,
-} from './organization-authorization.service';
+  OrganizationContextOnly,
+  RequirePermissions,
+} from '../authorization/require-permissions.decorator';
 import { TenantService } from './tenant.service';
-import { AuthorizedTenantRequest, TenantGuard } from './tenant.guard';
 
 export class CreateAssignmentDto {
   @IsUUID('4')
@@ -32,11 +34,6 @@ export class CreateAssignmentDto {
   @IsEnum(OrganizationRole)
   role!: OrganizationRole;
 }
-
-type TenantRequest = AuthenticatedRequest & {
-  tenantId?: string;
-  organizationId?: string;
-};
 
 @Controller('tenants')
 @UsePipes(
@@ -49,103 +46,91 @@ type TenantRequest = AuthenticatedRequest & {
 export class TenantController {
   constructor(
     private readonly tenantService: TenantService,
-    private readonly authorization: OrganizationAuthorizationService,
+    private readonly contexts: OrganizationContextService,
   ) {}
 
   @UseGuards(SessionAuthGuard)
   @Get('available-organizations')
   listAvailableOrganizations(@Req() request: AuthenticatedRequest) {
-    return this.authorization.listAvailableOrganizations(
+    return this.contexts.listAvailableOrganizations(
       request.authenticatedSession!.userAccountId,
     );
   }
 
-  @UseGuards(SessionAuthGuard, TenantGuard)
+  /** The caller's verified role and permissions in the selected organization. */
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard)
+  @OrganizationContextOnly()
+  @Get('current/context')
+  getCurrentContext(@Req() request: OrganizationContextRequest) {
+    return this.contexts.describe(request.organizationContext!);
+  }
+
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.ORGANIZATION_READ)
   @Get('current')
-  getTenant(@Req() request: TenantRequest) {
+  getTenant(@Req() request: OrganizationContextRequest) {
+    const context = request.organizationContext!;
     return this.tenantService.getTenant(
-      request.tenantId!,
-      request.authenticatedSession!.userAccountId,
-      request.organizationId!,
+      context.tenantId,
+      context.userAccountId,
+      context.organizationId,
     );
   }
 
-  @UseGuards(SessionAuthGuard, TenantGuard)
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.ORGANIZATION_READ)
   @Get('current/organizations')
-  listOrganizations(@Req() request: TenantRequest) {
+  listOrganizations(@Req() request: OrganizationContextRequest) {
+    const context = request.organizationContext!;
     return this.tenantService.listOrganizations(
-      request.tenantId!,
-      request.authenticatedSession!.userAccountId,
+      context.tenantId,
+      context.userAccountId,
     );
   }
 
-  @UseGuards(SessionAuthGuard, TenantGuard)
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.ORGANIZATION_ASSIGNMENT_READ)
   @Get('current/assignments')
-  listAssignments(@Req() request: AuthorizedTenantRequest) {
-    if (
-      !(request.permissions ?? []).includes(
-        ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
-      )
-    ) {
-      throw new ForbiddenException(
-        'Organization assignment access is not authorized.',
-      );
-    }
-
+  listAssignments(@Req() request: OrganizationContextRequest) {
+    const context = request.organizationContext!;
     return this.tenantService.listAssignments(
-      request.tenantId!,
-      request.organizationId!,
-      request.authenticatedSession!.userAccountId,
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
     );
   }
 
-  @UseGuards(SessionAuthGuard, TenantGuard, CsrfGuard)
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard, CsrfGuard)
+  @RequirePermissions(PERMISSION.ORGANIZATION_ASSIGNMENT_CREATE)
   @Post('current/assignments')
   @HttpCode(HttpStatus.CREATED)
   createAssignment(
-    @Req() request: AuthorizedTenantRequest,
+    @Req() request: OrganizationContextRequest,
     @Body() body: CreateAssignmentDto,
   ) {
-    if (
-      !(request.permissions ?? []).includes(
-        ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
-      )
-    ) {
-      throw new ForbiddenException(
-        'Organization assignment access is not authorized.',
-      );
-    }
-
+    const context = request.organizationContext!;
     return this.tenantService.createAssignment(
-      request.tenantId!,
-      request.organizationId!,
-      request.authenticatedSession!.userAccountId,
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
       body.targetAccountId,
       body.role,
     );
   }
 
-  @UseGuards(SessionAuthGuard, TenantGuard, CsrfGuard)
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard, CsrfGuard)
+  @RequirePermissions(PERMISSION.ORGANIZATION_ASSIGNMENT_REVOKE)
   @Delete('current/assignments/:assignmentId')
   revokeAssignment(
-    @Req() request: AuthorizedTenantRequest,
+    @Req() request: OrganizationContextRequest,
     @Param('assignmentId', new ParseUUIDPipe({ version: '4' }))
     assignmentId: string,
   ) {
-    if (
-      !(request.permissions ?? []).includes(
-        ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
-      )
-    ) {
-      throw new ForbiddenException(
-        'Organization assignment access is not authorized.',
-      );
-    }
-
+    const context = request.organizationContext!;
     return this.tenantService.revokeAssignment(
-      request.tenantId!,
-      request.organizationId!,
-      request.authenticatedSession!.userAccountId,
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
       assignmentId,
     );
   }

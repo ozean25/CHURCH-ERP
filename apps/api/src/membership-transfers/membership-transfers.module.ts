@@ -1,14 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { CsrfGuard } from '../auth/csrf.guard';
-import { MembersModule } from '../members/members.module';
-import { MemberAccessGuard } from '../members/member-access.guard';
+import { AuthorizationModule } from '../authorization/authorization.module';
 import { MembershipTransfersController } from './membership-transfers.controller';
 import { MembershipTransfersService } from './membership-transfers.service';
 
 @Module({
-  imports: [AuthModule, MembersModule],
+  imports: [AuthorizationModule],
   controllers: [MembershipTransfersController],
-  providers: [MembershipTransfersService, CsrfGuard, MemberAccessGuard],
+  providers: [MembershipTransfersService],
 })
 export class MembershipTransfersModule {}
