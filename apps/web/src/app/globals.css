@@ -10,6 +10,9 @@
   --text-secondary: #526273;
   --border: #d8e0e8;
   --success: #237a57;
+  --warning: #946200;
+  --danger: #b42318;
+  --information: #175cd3;
 }
 
 @theme inline {
@@ -189,7 +192,7 @@ input {
 .section-kicker {
   margin: 0;
   color: var(--primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.13em;
   line-height: 1.5;
@@ -511,7 +514,7 @@ input {
 
 .capability-category {
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.13em;
 }
@@ -634,7 +637,7 @@ input {
 .footer-status {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .footer-links {
@@ -642,7 +645,7 @@ input {
   flex-wrap: wrap;
   gap: 12px;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .footer-links a:hover {
@@ -920,7 +923,7 @@ input {
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .login-help {
@@ -931,7 +934,7 @@ input {
 .login-footer {
   margin: auto 0 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .login-aside {
@@ -1060,6 +1063,11 @@ input {
 
   .header-content {
     min-height: 68px;
+    /* Brand plus three links do not fit one row on small phones. */
+    flex-wrap: wrap;
+    column-gap: 16px;
+    row-gap: 6px;
+    padding: 10px 0;
   }
 
   .main-navigation {
@@ -1401,21 +1409,21 @@ input {
 
 .organization-option-meta {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
 .organization-selected-label {
   flex: 0 0 auto;
   color: var(--primary);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .organization-selector-note {
   margin: 14px 4px 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -1450,7 +1458,7 @@ input {
   border-radius: 999px;
   background: #f0f8f3;
   color: #205a41;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 6px 9px;
 }
@@ -1635,7 +1643,7 @@ input {
   }
 
   .organization-selected-label {
-    font-size: 9px;
+    font-size: 12px;
   }
 }
 

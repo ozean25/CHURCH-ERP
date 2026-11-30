@@ -183,6 +183,29 @@ These are starting values. The final scale must be validated on mobile and deskt
 
 Avoid excessively small text for table data, status indicators and form instructions.
 
+### 5.1 Implemented scale (validated 2026-11-30)
+
+Measured on the rendered workspace, platform and public pages at 1366px and
+390px widths:
+
+| Use | Size |
+|---|---|
+| Uppercase eyebrows, group labels, badges, help text, footnotes | 12 px |
+| Breadcrumbs, secondary navigation labels | 13 px |
+| Body, table cells, buttons, form labels, navigation links | 14 px |
+| Page descriptions | 15–16 px |
+| Card and panel headings (H3) | 16–20 px |
+| Page heading (H1) | 28–32 px |
+| Metric values | 28–32 px |
+
+Text colours use the tokens in `globals.css` (`--text-primary`,
+`--text-secondary`, `--success`, `--warning`, `--danger`, `--information`);
+`--text-secondary` (#526273) is the lightest colour permitted for text on white
+or the application background (6.26:1 and 5.89:1). Nothing smaller than 12 px
+is used for visible text other than decorative, `aria-hidden` illustration
+labels. The browser test `e2e/typography-contrast.spec.ts` enforces the 12 px
+floor and WCAG AA contrast on representative routes.
+
 # 6. Spacing, Layout and Shape
 
 ## 6.1 Spacing system

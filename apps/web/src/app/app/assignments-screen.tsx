@@ -150,12 +150,12 @@ export function AssignmentsScreen() {
               <p className="workspace-empty-panel">No one has a role in this organization yet.</p>
             ) : (
               <div className="workspace-table-scroll">
-                <table className="workspace-table">
+                <table className="workspace-table workspace-table-wrap">
                   <thead>
                     <tr>
                       <th scope="col">Account</th>
                       <th scope="col">Role</th>
-                      <th scope="col">Since</th>
+                      <th className="assignment-since" scope="col">Since</th>
                       <th scope="col"><span className="visually-hidden">Actions</span></th>
                     </tr>
                   </thead>
@@ -337,12 +337,12 @@ function AssignmentRow({
     <tr>
       <td>
         <span className="workspace-assignment-person">
-          <strong>{assignment.email}</strong>
+          <strong className="assignment-email">{assignment.email}</strong>
           {isOwn ? <small>You</small> : null}
         </span>
       </td>
       <td>{label}</td>
-      <td>{assignmentDate(assignment.createdAt)}</td>
+      <td className="assignment-since">{assignmentDate(assignment.createdAt)}</td>
       <td>
         {isOwn ? (
           <small>Your own access can&apos;t be changed here.</small>
