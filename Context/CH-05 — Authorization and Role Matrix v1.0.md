@@ -622,6 +622,13 @@ Enforcement:
   member context, matching the resolver's no-fallback rule.
 - RLS policies that name `MEMBERSHIP_SECRETARY` are defence in depth and must be
   updated by migration whenever the matrix changes.
+- Attendance (DEC-091–DEC-094), when implemented, refines the "Attendance"
+  row of §5 for privacy (CH-10 §8.3): totals for Organization Administrators,
+  Pastors, Membership Secretaries and Read-only Auditors; who attended for
+  Pastors and Membership Secretaries only; headcount recording and correction
+  for Administrators, Pastors and Secretaries; member marking for Pastors and
+  Secretaries only. Ministry Leaders and Communications Officers have no
+  attendance access until ministry scoping exists.
 - Member record management (DEC-087–DEC-090), implemented: `member.create`,
   `member.update` (corrections), `membership.status.manage` and
   `membership.history.read` are granted to Membership Secretary only;

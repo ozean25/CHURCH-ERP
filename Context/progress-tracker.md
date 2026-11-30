@@ -148,6 +148,22 @@ validation above are completed.
 | 3 | Assignment-administration API: re-enable permissions, 409 on conflict, atomic audit on create/revoke, delegation limits (DEC-083), email-based target lookup (DEC-084), one role per organization (DEC-085), last-administrator protection | Complete |
 | 4 | Assignment-administration UI wiring | Complete; browser-verified |
 
+## Attendance Plan (decisions approved 2026-11-30)
+
+DEC-091–DEC-094. Each increment on its own branch.
+
+| # | Increment | Status |
+|---|---|---|
+| A1 | Database: `attendance_sessions` (gathering name, occurred-at instant, headcount total, visitor count, recorder), unique per organization on lower(name) + occurred-at; `attendance_records` (session × membership, unique); append-only `attendance_history` for corrections with reasons; checks (counts ≥ 0, total ≥ visitors + marked members); RLS: totals vs. individual records separated by role, Administrators cannot read or write individual records; integration tests incl. isolation and concurrency | Not started |
+| A2 | API and permissions: `attendance.summary.read` (totals), `attendance.read` (who attended), `attendance.record`, `attendance.update`, `attendance.member.mark`; session create/list/detail, corrections with reason, mark/unmark members, monthly summary; dates in the organization time zone; audit events | Not started |
+| A3 | UI: replace the attendance preview (DEC-086) with live summary, session list, record form (headcount + optional member marking from the directory), session detail with correction history | Not started |
+| A4 | Real-API browser tests: a secretary records with members, an administrator corrects the headcount and cannot see names, an auditor sees totals only | Not started |
+
+Open points for A1/A2, to settle in implementation and record here: which
+membership statuses may be marked present (recommendation: ACTIVE and
+INACTIVE, not pending, transferred, rejected or terminated), and the summary
+periods offered (recommendation: month and custom date range).
+
 ## Member Record Management Plan (decisions approved 2026-11-30)
 
 Unblocks attendance and ministries, which need people records. Each increment
@@ -176,6 +192,7 @@ on its own branch.
 
 - Resolved 2026-11-30 (DEC-086): previews remain labelled development/stakeholder aids, unfiltered by role, and each is removed when its module is implemented or if it obstructs development.
 - Resolved 2026-11-30 (DEC-087–DEC-090): member record creation, fields, status authority and rejoining.
+- Resolved 2026-11-30 (DEC-091–DEC-094): attendance capture, recorders, visibility and session identity.
 
 - Resolved 2026-11-30 (see CH-01 DEC-082–DEC-085): privileged MFA roles, administrator delegation, assignment target identification, and one role per account per organization.
 
