@@ -7,3 +7,7 @@ export const API_ORIGIN = `http://localhost:${API_PORT}`;
 export const E2E_PASSWORD = "e2e-correct-horse-battery";
 /** Base32 TOTP secret of the seeded administrator. */
 export const E2E_ADMIN_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
+/** Local SMTP server that captures the API's emails (see support/mail-sink.ts). */
+export const MAIL_SINK_PORT = 2525;
+export const MAIL_SINK_FILE_ENV = "E2E_MAIL_SINK_FILE";
