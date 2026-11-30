@@ -1,6 +1,7 @@
 import { OrganizationRole } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import {
+  ASSIGNABLE_ROLES,
   MEMBER_SELF_PERMISSIONS,
   Permission,
   PERMISSION,
@@ -21,7 +22,13 @@ const P = PERMISSION;
  * each grant an explicit, reviewable decision (CH-05 §16).
  */
 const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
-  [R.ORGANIZATION_ADMINISTRATOR]: [P.ORGANIZATION_READ, P.MEMBER_READ],
+  [R.ORGANIZATION_ADMINISTRATOR]: [
+    P.ORGANIZATION_READ,
+    P.MEMBER_READ,
+    P.ORGANIZATION_ASSIGNMENT_READ,
+    P.ORGANIZATION_ASSIGNMENT_CREATE,
+    P.ORGANIZATION_ASSIGNMENT_REVOKE,
+  ],
   [R.PASTOR_CHURCH_LEADER]: [P.ORGANIZATION_READ, P.MEMBER_READ],
   [R.MEMBERSHIP_SECRETARY]: [
     P.MEMBER_READ,
@@ -70,14 +77,22 @@ describe('authorization matrix', () => {
     }
   });
 
-  it('keeps assignment administration withheld from every role', () => {
+  it('grants assignment administration to Organization Administrators only', () => {
     expect(
       rolesWithAnyPermission(
         P.ORGANIZATION_ASSIGNMENT_READ,
         P.ORGANIZATION_ASSIGNMENT_CREATE,
         P.ORGANIZATION_ASSIGNMENT_REVOKE,
       ),
-    ).toEqual([]);
+    ).toEqual([R.ORGANIZATION_ADMINISTRATOR]);
+    // Assignment administration is a privileged capability (DEC-082).
+    expect(roleRequiresMfa(R.ORGANIZATION_ADMINISTRATOR)).toBe(true);
+  });
+
+  it('never lets an assignment grant membership or reserved finance roles', () => {
+    expect(ASSIGNABLE_ROLES).not.toContain(R.MEMBER);
+    expect(ASSIGNABLE_ROLES).not.toContain(R.TREASURER);
+    expect(ASSIGNABLE_ROLES).not.toContain(R.FINANCE_APPROVER);
   });
 
   it('does not let read-only auditors change anything', () => {

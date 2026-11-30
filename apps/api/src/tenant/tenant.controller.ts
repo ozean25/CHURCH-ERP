@@ -13,8 +13,6 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { IsEnum, IsUUID } from 'class-validator';
-import { OrganizationRole } from '@prisma/client';
 import { AuthenticatedRequest, SessionAuthGuard } from '../auth/session-auth.guard';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { OrganizationContextRequest } from '../authorization/organization-context';
@@ -25,15 +23,9 @@ import {
   OrganizationContextOnly,
   RequirePermissions,
 } from '../authorization/require-permissions.decorator';
+import { CreateOrganizationAssignmentDto } from './organization-assignments.dto';
+import { OrganizationAssignmentsService } from './organization-assignments.service';
 import { TenantService } from './tenant.service';
-
-export class CreateAssignmentDto {
-  @IsUUID('4')
-  targetAccountId!: string;
-
-  @IsEnum(OrganizationRole)
-  role!: OrganizationRole;
-}
 
 @Controller('tenants')
 @UsePipes(
@@ -47,6 +39,7 @@ export class TenantController {
   constructor(
     private readonly tenantService: TenantService,
     private readonly contexts: OrganizationContextService,
+    private readonly assignments: OrganizationAssignmentsService,
   ) {}
 
   @UseGuards(SessionAuthGuard)
@@ -92,12 +85,7 @@ export class TenantController {
   @RequirePermissions(PERMISSION.ORGANIZATION_ASSIGNMENT_READ)
   @Get('current/assignments')
   listAssignments(@Req() request: OrganizationContextRequest) {
-    const context = request.organizationContext!;
-    return this.tenantService.listAssignments(
-      context.tenantId,
-      context.organizationId,
-      context.userAccountId,
-    );
+    return this.assignments.list(request.organizationContext!);
   }
 
   @UseGuards(SessionAuthGuard, OrganizationContextGuard, CsrfGuard)
@@ -106,16 +94,9 @@ export class TenantController {
   @HttpCode(HttpStatus.CREATED)
   createAssignment(
     @Req() request: OrganizationContextRequest,
-    @Body() body: CreateAssignmentDto,
+    @Body() body: CreateOrganizationAssignmentDto,
   ) {
-    const context = request.organizationContext!;
-    return this.tenantService.createAssignment(
-      context.tenantId,
-      context.organizationId,
-      context.userAccountId,
-      body.targetAccountId,
-      body.role,
-    );
+    return this.assignments.create(request.organizationContext!, body);
   }
 
   @UseGuards(SessionAuthGuard, OrganizationContextGuard, CsrfGuard)
@@ -126,12 +107,6 @@ export class TenantController {
     @Param('assignmentId', new ParseUUIDPipe({ version: '4' }))
     assignmentId: string,
   ) {
-    const context = request.organizationContext!;
-    return this.tenantService.revokeAssignment(
-      context.tenantId,
-      context.organizationId,
-      context.userAccountId,
-      assignmentId,
-    );
+    return this.assignments.revoke(request.organizationContext!, assignmentId);
   }
 }

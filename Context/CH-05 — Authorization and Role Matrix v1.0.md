@@ -590,7 +590,7 @@ It lists only permissions that guard implemented operations:
 | `membership.request.read` / `.verify` / `.approve` / `.reject` | Membership Secretary |
 | `transfer.read`, `transfer.initiate.on_behalf`, `transfer.source.release`, `transfer.accept`, `transfer.reject` | Membership Secretary |
 | `member.read.own`, `transfer.read.own`, `transfer.initiate.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
-| `organization.assignment.read` / `.create` / `.revoke` | No role yet: database support exists (CH-04 §8.3, migration `20261130140000_assignment_administration`); the API enables these for Organization Administrators in plan increment 3 |
+| `organization.assignment.read` / `.create` / `.revoke` | Organization Administrator (MFA required; also enforced by RLS, CH-04 §8.3) |
 
 `member.read.own` and `transfer.read.own` are added to the catalogue in §4 by
 this baseline to express self-scoped reads. Treasurer, Finance Approver,
@@ -621,6 +621,14 @@ Enforcement:
   member context, matching the resolver's no-fallback rule.
 - RLS policies that name `MEMBERSHIP_SECRETARY` are defence in depth and must be
   updated by migration whenever the matrix changes.
+- Assignment administration (DEC-083–DEC-085): assignable roles are
+  Organization Administrator, Pastor/Church Leader, Membership Secretary,
+  Ministry Leader, Communications Officer and Read-only Auditor. `MEMBER` is
+  never an assignment, and `TREASURER`/`FINANCE_APPROVER` are not assignable
+  while church finance is outside the MVP (DEC-005). Targets are found by exact
+  verified email with a uniform response for missing or ineligible accounts.
+  Administrators cannot change their own access; the last active administrator
+  cannot be revoked; grants and revocations are audited atomically.
 
 # 18. Acceptance Criteria
 

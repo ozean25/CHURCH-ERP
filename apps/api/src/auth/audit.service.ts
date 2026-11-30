@@ -33,18 +33,26 @@ export const MEMBERSHIP_TRANSFER_AUDIT_EVENT = {
   COMPLETED: 'membership.transfer.completed',
 } as const;
 
+export const ORGANIZATION_ASSIGNMENT_AUDIT_EVENT = {
+  CREATED: 'organization.assignment.created',
+  REVOKED: 'organization.assignment.revoked',
+} as const;
+
 export type AuthAuditEvent =
   (typeof AUTH_AUDIT_EVENT)[keyof typeof AUTH_AUDIT_EVENT];
 export type MembershipAuditEvent =
   (typeof MEMBERSHIP_AUDIT_EVENT)[keyof typeof MEMBERSHIP_AUDIT_EVENT];
 export type MembershipTransferAuditEvent =
   (typeof MEMBERSHIP_TRANSFER_AUDIT_EVENT)[keyof typeof MEMBERSHIP_TRANSFER_AUDIT_EVENT];
+export type OrganizationAssignmentAuditEvent =
+  (typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT)[keyof typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT];
 
 export type AuditEventInput = {
   eventType:
     | AuthAuditEvent
     | MembershipAuditEvent
-    | MembershipTransferAuditEvent;
+    | MembershipTransferAuditEvent
+    | OrganizationAssignmentAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;

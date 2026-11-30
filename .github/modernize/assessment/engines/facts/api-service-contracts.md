@@ -34,6 +34,9 @@ All application routes are prefixed with `/api/v1`. The auth routes apply DTO va
 | Tenant | GET | `/api/v1/tenants/current/context` | `X-Organization-ID` and authenticated session | Organization identity plus the caller's verified role and permissions |
 | Tenant | GET | `/api/v1/tenants/current` | `X-Organization-ID` and authenticated session | Authorized tenant summary or `null` |
 | Tenant | GET | `/api/v1/tenants/current/organizations` | `X-Organization-ID` and authenticated session | Authorized organization list |
+| Tenant | GET | `/api/v1/tenants/current/assignments` | `X-Organization-ID`, session; `organization.assignment.read` | `{ items: Assignment[] }` (id, userAccountId, email, role, createdAt) |
+| Tenant | POST | `/api/v1/tenants/current/assignments` | `CreateOrganizationAssignmentDto` (`email`, `role`), `X-Organization-ID`, session, CSRF; `organization.assignment.create` | `Assignment`; 201. 400 non-assignable role, 403 self, 409 duplicate, 422 no eligible account, 429 rate limited |
+| Tenant | DELETE | `/api/v1/tenants/current/assignments/:assignmentId` | UUID, `X-Organization-ID`, session, CSRF; `organization.assignment.revoke` | `{ id, userAccountId, role, revokedAt }`. 403 self, 404 not found, 409 last administrator |
 | Members | GET | `/api/v1/members` | `ListMembersQueryDto` and `X-Organization-ID` | Paginated member list |
 | Members | GET | `/api/v1/members/:memberId` | UUID path parameter and `X-Organization-ID` | Member record |
 | Dashboard | GET | `/api/v1/dashboard/summary` | `X-Organization-ID` and authenticated session | `DashboardSummary` |

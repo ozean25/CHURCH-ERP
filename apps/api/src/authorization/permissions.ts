@@ -45,9 +45,12 @@ const STAFF_MEMBER_READ: readonly Permission[] = [
  * membership-request and transfer policies) are defence in depth and must be
  * updated by migration whenever this matrix changes.
  *
+ * Organization assignment administration is granted to Organization
+ * Administrators only; the database independently requires the actor to be an
+ * active, MFA-enrolled administrator of the selected organization (migration
+ * 20261130140000_assignment_administration).
+ *
  * Deliberately withheld until their workflows are implemented and verified:
- * - Organization assignment administration (all roles), pending its database
- *   support (plan increments 2–3).
  * - Request and transfer review for Organization Administrators and Pastors
  *   (DEC-073, CH-05 §4.3).
  * - Ministry Leader member access, pending ministry-scoped authorization.
@@ -59,7 +62,12 @@ const STAFF_MEMBER_READ: readonly Permission[] = [
 export const ROLE_PERMISSIONS: Readonly<
   Record<OrganizationRole, readonly Permission[]>
 > = {
-  [OrganizationRole.ORGANIZATION_ADMINISTRATOR]: STAFF_MEMBER_READ,
+  [OrganizationRole.ORGANIZATION_ADMINISTRATOR]: [
+    ...STAFF_MEMBER_READ,
+    PERMISSION.ORGANIZATION_ASSIGNMENT_READ,
+    PERMISSION.ORGANIZATION_ASSIGNMENT_CREATE,
+    PERMISSION.ORGANIZATION_ASSIGNMENT_REVOKE,
+  ],
   [OrganizationRole.PASTOR_CHURCH_LEADER]: STAFF_MEMBER_READ,
   [OrganizationRole.MEMBERSHIP_SECRETARY]: [
     PERMISSION.MEMBER_READ,
@@ -80,6 +88,22 @@ export const ROLE_PERMISSIONS: Readonly<
   [OrganizationRole.READ_ONLY_AUDITOR]: STAFF_MEMBER_READ,
   [OrganizationRole.MEMBER]: [],
 };
+
+/**
+ * Roles an Organization Administrator may grant (DEC-083). Excluded:
+ * - MEMBER: membership comes from the membership workflow and an account/person
+ *   link, never from an assignment.
+ * - TREASURER and FINANCE_APPROVER: reserved for church finance, which is
+ *   outside the MVP (DEC-005); assigning them would create meaningless grants.
+ */
+export const ASSIGNABLE_ROLES: readonly OrganizationRole[] = [
+  OrganizationRole.ORGANIZATION_ADMINISTRATOR,
+  OrganizationRole.PASTOR_CHURCH_LEADER,
+  OrganizationRole.MEMBERSHIP_SECRETARY,
+  OrganizationRole.MINISTRY_LEADER,
+  OrganizationRole.COMMUNICATIONS_OFFICER,
+  OrganizationRole.READ_ONLY_AUDITOR,
+];
 
 /** Permissions of a member acting on their own linked membership. */
 export const MEMBER_SELF_PERMISSIONS: readonly Permission[] = [

@@ -619,7 +619,13 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
           tenantId: tenantIds[0],
           role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
           personId: null,
-          permissions: ['organization.read', 'member.read'],
+          permissions: [
+            'organization.read',
+            'member.read',
+            'organization.assignment.read',
+            'organization.assignment.create',
+            'organization.assignment.revoke',
+          ],
         });
         await expect(
           authorization.resolve(userAccountIds[0], organizationIds[1]),
