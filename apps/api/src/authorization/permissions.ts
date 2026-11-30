@@ -15,6 +15,10 @@ export const PERMISSION = {
 
   MEMBER_READ: 'member.read',
   MEMBER_READ_OWN: 'member.read.own',
+  MEMBER_CREATE: 'member.create',
+  MEMBER_UPDATE: 'member.update',
+  MEMBERSHIP_STATUS_MANAGE: 'membership.status.manage',
+  MEMBERSHIP_HISTORY_READ: 'membership.history.read',
 
   MEMBERSHIP_REQUEST_READ: 'membership.request.read',
   MEMBERSHIP_REQUEST_VERIFY: 'membership.request.verify',
@@ -71,6 +75,11 @@ export const ROLE_PERMISSIONS: Readonly<
   [OrganizationRole.PASTOR_CHURCH_LEADER]: STAFF_MEMBER_READ,
   [OrganizationRole.MEMBERSHIP_SECRETARY]: [
     PERMISSION.MEMBER_READ,
+    // Member record management (DEC-087 to DEC-090).
+    PERMISSION.MEMBER_CREATE,
+    PERMISSION.MEMBER_UPDATE,
+    PERMISSION.MEMBERSHIP_STATUS_MANAGE,
+    PERMISSION.MEMBERSHIP_HISTORY_READ,
     PERMISSION.MEMBERSHIP_REQUEST_READ,
     PERMISSION.MEMBERSHIP_REQUEST_VERIFY,
     PERMISSION.MEMBERSHIP_REQUEST_APPROVE,

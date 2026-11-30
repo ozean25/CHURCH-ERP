@@ -32,6 +32,10 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
   [R.PASTOR_CHURCH_LEADER]: [P.ORGANIZATION_READ, P.MEMBER_READ],
   [R.MEMBERSHIP_SECRETARY]: [
     P.MEMBER_READ,
+    P.MEMBER_CREATE,
+    P.MEMBER_UPDATE,
+    P.MEMBERSHIP_STATUS_MANAGE,
+    P.MEMBERSHIP_HISTORY_READ,
     P.MEMBERSHIP_REQUEST_READ,
     P.MEMBERSHIP_REQUEST_VERIFY,
     P.MEMBERSHIP_REQUEST_APPROVE,
@@ -111,6 +115,17 @@ describe('authorization matrix', () => {
     );
     expect(roleRequiresMfa(R.MEMBERSHIP_SECRETARY)).toBe(false);
     expect(roleRequiresMfa(R.MEMBER)).toBe(false);
+  });
+
+  it('limits member record management to Membership Secretaries (DEC-089)', () => {
+    expect(
+      rolesWithAnyPermission(
+        P.MEMBER_CREATE,
+        P.MEMBER_UPDATE,
+        P.MEMBERSHIP_STATUS_MANAGE,
+        P.MEMBERSHIP_HISTORY_READ,
+      ),
+    ).toEqual([R.MEMBERSHIP_SECRETARY]);
   });
 
   it('derives role lists from the matrix', () => {

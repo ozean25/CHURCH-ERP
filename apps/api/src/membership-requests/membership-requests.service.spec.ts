@@ -45,6 +45,7 @@ function createHarness() {
       updateMany: vi.fn(),
       findFirstOrThrow: vi.fn(),
     },
+    membershipHistory: { create: vi.fn().mockResolvedValue({ id: 'history-id' }) },
   };
   const prisma = {
     $queryRaw: vi.fn(),
@@ -251,6 +252,36 @@ describe('MembershipRequestsService', () => {
     expect(audit.record).not.toHaveBeenCalled();
   });
 
+  it('blocks a secretary from deciding a member they added (DEC-087)', async () => {
+    const { service, transaction, audit } = createHarness();
+    transaction.organization.findFirst.mockResolvedValue({ id: organizationId });
+    transaction.organizationAssignment.findFirst.mockResolvedValue({
+      id: '66666666-6666-4666-8666-666666666666',
+    });
+    transaction.membership.findFirst.mockResolvedValue({
+      id: requestId,
+      tenantId,
+      organizationId,
+      requestedByAccountId: null,
+      createdByAccountId: userAccountId,
+      personId,
+      status: MembershipStatus.PENDING_APPROVAL,
+      createdAt: new Date('2026-11-08T10:00:00.000Z'),
+      joinedAt: new Date('2019-03-10T00:00:00.000Z'),
+      person: { id: personId, givenName: 'Amina', middleName: null, familyName: 'Banda' },
+    });
+
+    for (const decide of [
+      () => service.approveRequest(secretaryContext, requestId),
+      () => service.rejectRequest(secretaryContext, requestId),
+    ]) {
+      await expect(decide()).rejects.toThrow(ForbiddenException);
+    }
+    expect(transaction.membership.updateMany).not.toHaveBeenCalled();
+    expect(transaction.membershipHistory.create).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
   it('moves a verified request into the approval state and audits it', async () => {
     const { service, transaction, audit } = createHarness();
     transaction.organization.findFirst.mockResolvedValue({ id: organizationId });
@@ -292,7 +323,24 @@ describe('MembershipRequestsService', () => {
 
     await expect(
       service.verifyRequest(secretaryContext, requestId),
-    ).resolves.toMatchObject({ status: MembershipStatus.PENDING_APPROVAL });
+    ).resolves.toMatchObject({
+      status: MembershipStatus.PENDING_APPROVAL,
+      source: 'SELF_SERVICE',
+    });
+
+    // The decision is kept in membership history, without a reason.
+    expect(transaction.membershipHistory.create).toHaveBeenCalledWith({
+      data: {
+        tenantId,
+        organizationId,
+        membershipId: requestId,
+        event: 'STATUS_CHANGED',
+        fromStatus: MembershipStatus.PENDING_VERIFICATION,
+        toStatus: MembershipStatus.PENDING_APPROVAL,
+        actorAccountId: secretaryContext.userAccountId,
+      },
+      select: { id: true },
+    });
 
     expect(transaction.membership.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({

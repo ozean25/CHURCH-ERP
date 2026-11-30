@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  MembershipHistoryEvent,
   MembershipStatus,
   OrganizationStatus,
   Prisma,
@@ -40,11 +41,22 @@ const ACCESS_DENIED_MESSAGE = 'Membership request access is not authorized.';
 const ORGANIZATION_UNAVAILABLE_MESSAGE =
   'The selected organization is not available for membership requests.';
 
+/**
+ * Memberships that go through the review queue: self-service requests and
+ * staff-added records (DEC-087). Memberships created by transfer completion
+ * have neither and are not reviewable.
+ */
+const REVIEWABLE_SOURCES: Prisma.MembershipWhereInput[] = [
+  { requestedByAccountId: { not: null } },
+  { createdByAccountId: { not: null } },
+];
+
 type MembershipRequestRecord = {
   id: string;
   tenantId: string;
   organizationId: string;
   requestedByAccountId: string | null;
+  createdByAccountId?: string | null;
   status: MembershipStatus;
   createdAt: Date;
   joinedAt: Date | null;
@@ -66,6 +78,7 @@ function toRequestResponse(record: MembershipRequestRecord) {
     id: record.id,
     organizationId: record.organizationId,
     status: record.status,
+    source: record.requestedByAccountId ? 'SELF_SERVICE' : 'STAFF_ADDED',
     submittedAt: record.createdAt,
     joinedAt: record.joinedAt,
     person: {
@@ -224,6 +237,7 @@ export class MembershipRequestsService {
             tenantId: true,
             organizationId: true,
             requestedByAccountId: true,
+            createdByAccountId: true,
             status: true,
             createdAt: true,
             joinedAt: true,
@@ -299,6 +313,7 @@ export class MembershipRequestsService {
               tenantId: true,
               organizationId: true,
               requestedByAccountId: true,
+              createdByAccountId: true,
               status: true,
               createdAt: true,
               joinedAt: true,
@@ -339,6 +354,7 @@ export class MembershipRequestsService {
                 tenantId: true,
                 organizationId: true,
                 requestedByAccountId: true,
+                createdByAccountId: true,
                 status: true,
                 createdAt: true,
                 joinedAt: true,
@@ -404,7 +420,7 @@ export class MembershipRequestsService {
         const where: Prisma.MembershipWhereInput = {
           tenantId: context.tenantId,
           organizationId: context.organizationId,
-          requestedByAccountId: { not: null },
+          OR: REVIEWABLE_SOURCES,
           status: { in: statuses },
         };
         const [records, total] = await Promise.all([
@@ -418,6 +434,7 @@ export class MembershipRequestsService {
               tenantId: true,
               organizationId: true,
               requestedByAccountId: true,
+              createdByAccountId: true,
               status: true,
               createdAt: true,
               joinedAt: true,
@@ -460,13 +477,14 @@ export class MembershipRequestsService {
             id: requestId,
             tenantId: context.tenantId,
             organizationId: context.organizationId,
-            requestedByAccountId: { not: null },
+            OR: REVIEWABLE_SOURCES,
           },
           select: {
             id: true,
             tenantId: true,
             organizationId: true,
             requestedByAccountId: true,
+            createdByAccountId: true,
             status: true,
             createdAt: true,
             joinedAt: true,
@@ -517,6 +535,7 @@ export class MembershipRequestsService {
           tenantId: true,
           organizationId: true,
           requestedByAccountId: true,
+          createdByAccountId: true,
           status: true,
           createdAt: true,
           joinedAt: true,
@@ -603,13 +622,14 @@ export class MembershipRequestsService {
             id: requestId,
             tenantId: context.tenantId,
             organizationId: context.organizationId,
-            requestedByAccountId: { not: null },
+            OR: REVIEWABLE_SOURCES,
           },
           select: {
             id: true,
             tenantId: true,
             organizationId: true,
             requestedByAccountId: true,
+            createdByAccountId: true,
             personId: true,
             status: true,
             createdAt: true,
@@ -630,6 +650,12 @@ export class MembershipRequestsService {
         if (record.requestedByAccountId === context.userAccountId) {
           throw new ForbiddenException(
             'You cannot decide your own membership request.',
+          );
+        }
+        // DEC-087: whoever added a member cannot also approve or reject it.
+        if (record.createdByAccountId === context.userAccountId) {
+          throw new ForbiddenException(
+            'You cannot decide a membership you added. Another Membership Secretary must review it.',
           );
         }
         if (record.status !== expectedStatus) {
@@ -668,7 +694,9 @@ export class MembershipRequestsService {
           },
           data: {
             status: nextStatus,
-            ...(activate ? { joinedAt: new Date() } : {}),
+            // Keep a join date entered by staff (DEC-088); otherwise the
+            // membership starts on approval.
+            ...(activate ? { joinedAt: record.joinedAt ?? new Date() } : {}),
           },
         });
         if (update.count !== 1) {
@@ -676,6 +704,21 @@ export class MembershipRequestsService {
             'The membership request changed before the decision was recorded.',
           );
         }
+
+        // Workflow decisions appear in the member's history without a reason
+        // (migration 20261130170000); they are also audited below.
+        await transaction.membershipHistory.create({
+          data: {
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+            membershipId: record.id,
+            event: MembershipHistoryEvent.STATUS_CHANGED,
+            fromStatus: expectedStatus,
+            toStatus: nextStatus,
+            actorAccountId: context.userAccountId,
+          },
+          select: { id: true },
+        });
 
         await this.audit.record(
           {
@@ -704,6 +747,7 @@ export class MembershipRequestsService {
             tenantId: true,
             organizationId: true,
             requestedByAccountId: true,
+            createdByAccountId: true,
             status: true,
             createdAt: true,
             joinedAt: true,

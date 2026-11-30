@@ -198,10 +198,28 @@ and read-only auditors can read the basic directory/profile fields. A member
 can read only their own non-rejected membership when an operator has
 provisioned an explicit one-to-one account/person link. Ministry Leaders and
 unassigned roles remain denied until ministry-scoped authorization is
-implemented. Responses omit date of birth and contact details. The workspace
-member directory and profile use live, read-only responses; member
-creation/updates, membership status changes, requests, transfers, and audit
-history remain unavailable.
+implemented. Responses omit date of birth and contact details.
+
+Membership Secretaries manage member records (DEC-087 to DEC-090); write routes
+need the CSRF header:
+
+- `POST /api/v1/members` adds a member with `givenName`, optional `middleName`,
+  `familyName`, `membershipNumber` and `joinedOn` (YYYY-MM-DD). The record
+  starts `PENDING_APPROVAL` and appears in the membership-request queue with
+  `source: "STAFF_ADDED"`; the secretary who added it cannot approve or reject
+  it. A staff-entered join date is kept on approval.
+- `PATCH /api/v1/members/:memberId` corrects names, membership number or join
+  date with a required `reason` (omitted fields are unchanged, `null` clears an
+  optional field). Previous values are kept in membership history.
+- `POST /api/v1/members/:memberId/status` with `status` (`ACTIVE`, `INACTIVE`
+  or `TERMINATED`) and a required `reason`. Allowed moves: active ↔ inactive,
+  active or inactive → terminated. Terminated is final.
+- `GET /api/v1/members/:memberId/history` returns the membership's history,
+  newest first.
+
+Membership numbers are unique per organization, ignoring case and surrounding
+spaces (`409` on conflict). Reactivation is refused with `409` while the person
+is active in another organization of the same church (DEC-077).
 
 The first organization administrator can be provisioned only through the
 controlled operator bootstrap. For local development, after migrations have

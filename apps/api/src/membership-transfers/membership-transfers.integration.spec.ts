@@ -132,6 +132,10 @@ describe.skipIf(!integrationTestsEnabled)(
         await transaction.accountPersonLink.deleteMany({
           where: { tenantId: { in: staleTenantIds } },
         });
+        // History references memberships (FK RESTRICT); remove it first.
+        await transaction.membershipHistory.deleteMany({
+          where: { tenantId: { in: staleTenantIds } },
+        });
         await transaction.membership.deleteMany({
           where: { tenantId: { in: staleTenantIds } },
         });
@@ -288,6 +292,8 @@ describe.skipIf(!integrationTestsEnabled)(
             await transaction.accountPersonLink.deleteMany({
               where: { userAccountId: memberAccountId },
             });
+            // History references memberships (FK RESTRICT); remove it first.
+            await transaction.membershipHistory.deleteMany({ where: { tenantId } });
             await transaction.membership.deleteMany({ where: { tenantId } });
             await transaction.person.deleteMany({ where: { tenantId } });
             await transaction.organizationAssignment.deleteMany({
