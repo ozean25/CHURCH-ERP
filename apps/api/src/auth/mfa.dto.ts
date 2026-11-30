@@ -25,3 +25,14 @@ export class CompleteMfaLoginDto {
   @MaxLength(40)
   code!: string;
 }
+
+export class ManageMfaDto {
+  @IsString()
+  @MaxLength(PASSWORD_MAX_LENGTH)
+  currentPassword!: string;
+
+  @IsString()
+  @MinLength(6)
+  @MaxLength(40)
+  code!: string;
+}

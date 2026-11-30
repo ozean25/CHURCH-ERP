@@ -71,6 +71,7 @@ test.describe("account security", () => {
     await page.getByLabel("Confirm your password to continue").fill("a long current password");
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(main(page).getByText("JBSW Y3DP EHPK 3PXP")).toBeVisible();
+    await expect(main(page).getByRole("img", { name: /QR code for adding Church ERP/ })).toBeVisible();
     await page.getByLabel("Six-digit code").fill("123 456");
     await page.getByRole("button", { name: "Turn on", exact: true }).click();
     const list = main(page).getByRole("list", { name: "Recovery codes" });
@@ -173,5 +174,75 @@ test.describe("account security", () => {
       "2 other devices were signed out.",
     );
     await expect(main(page).getByRole("list", { name: "Signed-in devices" }).getByRole("listitem")).toHaveCount(1);
+  });
+
+  test.describe("when two-step verification is on", () => {
+    const on = (stubs: ApiStubs = {}) => ({
+      "GET /api/v1/auth/session": session(true),
+      "GET /api/v1/auth/sessions": { status: 200, body: { items: [devices[0]] } },
+      ...stubs,
+    });
+    const twoStep = (page: Page) => main(page).getByRole("region", { name: "Two-step verification" });
+
+    test("gets new recovery codes with the password and an authenticator code", async ({ page }) => {
+      const api = await stubApi(page, on({
+        "POST /api/v1/auth/mfa/recovery-codes/regenerate": {
+          status: 200,
+          body: { recoveryCodes: ["11111111-22222222-33333333-44444444"] },
+        },
+      }));
+      await page.goto("/app/security");
+      await twoStep(page).getByRole("button", { name: "Get new recovery codes" }).click();
+      await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+      await page.getByLabel("Authenticator code").fill("123 456");
+      await twoStep(page).getByRole("button", { name: "Get new recovery codes" }).click();
+      await expect(twoStep(page).getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(1);
+      expect(api.requests.find(({ key }) => key.endsWith("recovery-codes/regenerate"))?.body).toEqual({
+        currentPassword: "the current long password",
+        code: "123456",
+      });
+    });
+
+    test("explains that an Administrator or Pastor role keeps it on (DEC-100)", async ({ page }) => {
+      await stubApi(page, on({
+        "POST /api/v1/auth/mfa/disable": {
+          status: 409,
+          body: { statusCode: 409, code: "MFA_REQUIRED_BY_ROLE" },
+        },
+      }));
+      await page.goto("/app/security");
+      await twoStep(page).getByRole("button", { name: "Turn off" }).click();
+      await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+      await page.getByLabel("Authenticator or recovery code").fill("123456");
+      await twoStep(page).getByRole("button", { name: "Turn off two-step verification" }).click();
+      await expect(twoStep(page).getByRole("alert")).toContainText("Administrator or Pastor role requires");
+      await expect(twoStep(page)).toContainText("On.");
+    });
+
+    test("turns it off with a recovery code", async ({ page }) => {
+      await stubApi(page, on({ "POST /api/v1/auth/mfa/disable": { status: 204 } }));
+      await page.goto("/app/security");
+      await twoStep(page).getByRole("button", { name: "Turn off" }).click();
+      await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+      await page.getByLabel("Authenticator or recovery code").fill("AAAA1111-BBBB2222-CCCC3333-DDDD4444");
+      await twoStep(page).getByRole("button", { name: "Turn off two-step verification" }).click();
+      await expect(twoStep(page).getByRole("status").filter({ hasText: "is off" })).toBeVisible();
+      await expect(twoStep(page).getByRole("button", { name: "Turn on two-step verification" })).toBeVisible();
+    });
+
+    test("tells apart a wrong code", async ({ page }) => {
+      await stubApi(page, on({
+        "POST /api/v1/auth/mfa/recovery-codes/regenerate": {
+          status: 401,
+          body: { statusCode: 401, code: "INVALID_MFA_CODE" },
+        },
+      }));
+      await page.goto("/app/security");
+      await twoStep(page).getByRole("button", { name: "Get new recovery codes" }).click();
+      await page.getByLabel("Current password", { exact: true }).fill("the current long password");
+      await page.getByLabel("Authenticator code").fill("000000");
+      await twoStep(page).getByRole("button", { name: "Get new recovery codes" }).click();
+      await expect(twoStep(page).getByRole("alert")).toContainText("That code is not valid");
+    });
   });
 });

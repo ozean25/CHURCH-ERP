@@ -134,6 +134,22 @@ export async function changePassword(
   return { otherSessionsSignedOut: count };
 }
 
+export async function regenerateRecoveryCodes(
+  csrfToken: string,
+  currentPassword: string,
+  code: string,
+): Promise<string[]> {
+  const value = await postAccount("mfa/recovery-codes/regenerate", csrfToken, { currentPassword, code });
+  if (!isRecord(value) || !Array.isArray(value.recoveryCodes) || !value.recoveryCodes.every((item) => typeof item === "string")) {
+    throw new Error("The recovery code response was invalid.");
+  }
+  return value.recoveryCodes as string[];
+}
+
+export async function disableMfa(csrfToken: string, currentPassword: string, code: string): Promise<void> {
+  await postAccount("mfa/disable", csrfToken, { currentPassword, code });
+}
+
 export type SignedInDevice = {
   id: string;
   deviceLabel: string | null;

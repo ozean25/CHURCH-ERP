@@ -7,6 +7,7 @@ import { AuthenticationService } from './authentication.service';
 import { CsrfGuard } from './csrf.guard';
 import { CsrfService } from './csrf.service';
 import { EmailChangeService } from './email-change.service';
+import { MfaManagementService } from './mfa-management.service';
 import { MfaService } from './mfa.service';
 import { PasswordBreachService } from './password-breach.service';
 import { PasswordChangeService } from './password-change.service';
@@ -28,6 +29,7 @@ import { VerificationEmailService } from './verification-email.service';
     CsrfGuard,
     CsrfService,
     EmailChangeService,
+    MfaManagementService,
     MfaService,
     PasswordBreachService,
     PasswordChangeService,

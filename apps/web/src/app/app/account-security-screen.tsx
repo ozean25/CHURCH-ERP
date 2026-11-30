@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import QRCode from "qrcode";
 import { FormEvent, useEffect, useState } from "react";
 import { BREACHED_PASSWORD_MESSAGE, PasswordHint, PASSWORD_MIN_LENGTH } from "@/components/password-hint";
 import { PasswordInput } from "@/components/password-input";
@@ -10,8 +11,10 @@ import {
   accountErrorStatus,
   changePassword,
   completeMfaEnrollment,
+  disableMfa,
   formatSessionExpiry,
   listSignedInDevices,
+  regenerateRecoveryCodes,
   requestEmailChange,
   signOutDevice,
   signOutOtherDevices,
@@ -321,8 +324,145 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
+/** The setup link as a QR code for a phone's authenticator app. */
+function SetupQrCode({ uri }: { uri: string }) {
+  const [image, setImage] = useState<{ uri: string; src: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void QRCode.toDataURL(uri, { margin: 1, width: 192, errorCorrectionLevel: "M" })
+      .then((src) => {
+        if (active) setImage({ uri, src });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [uri]);
+  if (image?.uri !== uri) return null;
+  return (
+    // A data URL generated in the browser; next/image adds nothing here.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      alt="QR code for adding Church ERP to an authenticator app"
+      className="security-qr"
+      height={192}
+      src={image.src}
+      width={192}
+    />
+  );
+}
+
+type ManageAction = "codes" | "off";
+
+/** Password plus a current code, for changes once two-step verification is on. */
+function ManageTwoStep({
+  session,
+  action,
+  onCancel,
+  onCodes,
+  onDisabled,
+}: {
+  session: AccountSession;
+  action: ManageAction;
+  onCancel: () => void;
+  onCodes: (codes: string[]) => void;
+  onDisabled: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setNotice(null);
+    try {
+      const cleaned = code.trim().replace(/\s+/g, "");
+      if (action === "codes") {
+        onCodes(await regenerateRecoveryCodes(session.csrfToken, password, cleaned));
+      } else {
+        await disableMfa(session.csrfToken, password, cleaned);
+        onDisabled();
+      }
+    } catch (error) {
+      const status = accountErrorStatus(error);
+      const reason = accountErrorCode(error);
+      setNotice({
+        tone: "error",
+        text:
+          reason === "INVALID_PASSWORD"
+            ? "The current password is not correct."
+            : reason === "INVALID_MFA_CODE"
+              ? "That code is not valid. Codes change every 30 seconds; enter the current one."
+              : reason === "MFA_REQUIRED_BY_ROLE"
+                ? "Your Administrator or Pastor role requires two-step verification, so it cannot be turned off."
+                : commonError(status, "We could not make that change. Please try again later."),
+      });
+    } finally {
+      setPassword("");
+      setCode("");
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <form className="workflow-form" onSubmit={submit}>
+      <p className="workflow-field-help">
+        {action === "codes"
+          ? "New codes replace your current ones, which stop working. Enter the code from your authenticator app."
+          : "Signing in will need only your password. Your other devices will be signed out. Enter a code from your authenticator app or a recovery code."}
+      </p>
+      <div className="workflow-fields-grid">
+        <div className="workflow-field">
+          <label htmlFor={`security-manage-password-${action}`}>Current password</label>
+          <PasswordInput
+            autoComplete="current-password"
+            disabled={isSaving}
+            id={`security-manage-password-${action}`}
+            maxLength={256}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            value={password}
+          />
+        </div>
+        <label className="workflow-field" htmlFor={`security-manage-code-${action}`}>
+          <span>{action === "codes" ? "Authenticator code" : "Authenticator or recovery code"}</span>
+          <input
+            autoComplete="one-time-code"
+            disabled={isSaving}
+            id={`security-manage-code-${action}`}
+            inputMode={action === "codes" ? "numeric" : "text"}
+            maxLength={40}
+            onChange={(event) => setCode(event.target.value)}
+            required
+            spellCheck={false}
+            value={code}
+          />
+        </label>
+      </div>
+      <div className="workflow-form-footer">
+        <button className="workspace-select-button" disabled={isSaving} onClick={onCancel} type="button">
+          Cancel
+        </button>
+        <button
+          className={action === "off" ? "workspace-danger-button" : "workspace-primary-button"}
+          disabled={isSaving}
+          type="submit"
+        >
+          {isSaving ? "Saving…" : action === "codes" ? "Get new recovery codes" : "Turn off two-step verification"}
+        </button>
+      </div>
+      <NoticeLine id={`security-manage-notice-${action}`} notice={notice} />
+    </form>
+  );
+}
+
 function TwoStepSection({ session }: { session: AccountSession }) {
   const [step, setStep] = useState<"idle" | "password" | "code" | "done">("idle");
+  const [isOn, setIsOn] = useState(session.mfaEnabled);
+  const [managing, setManaging] = useState<ManageAction | null>(null);
+  const [newCodes, setNewCodes] = useState<string[]>([]);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<{ secret: string; provisioningUri: string } | null>(null);
@@ -380,17 +520,17 @@ function TwoStepSection({ session }: { session: AccountSession }) {
         <div>
           <h2 id="security-mfa-title">Two-step verification</h2>
           <p>
-            {session.mfaEnabled || step === "done"
+            {isOn || step === "done"
               ? "On. Signing in needs your password and a code from your authenticator app."
               : "Off. Add a code from an authenticator app to your password. Administrators and Pastors must turn this on."}
           </p>
         </div>
-        <span className={`workspace-status${session.mfaEnabled || step === "done" ? "" : " workspace-status-pending"}`}>
-          {session.mfaEnabled || step === "done" ? "On" : "Off"}
+        <span className={`workspace-status${isOn || step === "done" ? "" : " workspace-status-pending"}`}>
+          {isOn || step === "done" ? "On" : "Off"}
         </span>
       </div>
 
-      {!session.mfaEnabled && step === "idle" ? (
+      {!isOn && step === "idle" ? (
         <button className="workspace-primary-button" onClick={() => setStep("password")} type="button">
           Turn on two-step verification
         </button>
@@ -423,10 +563,11 @@ function TwoStepSection({ session }: { session: AccountSession }) {
 
       {step === "code" && setup ? (
         <form className="workflow-form" onSubmit={complete}>
+          <SetupQrCode uri={setup.provisioningUri} />
           <ol className="security-steps">
             <li>
-              Open an authenticator app (for example Google Authenticator, Microsoft Authenticator or 1Password).{" "}
-              On this device you can <a href={setup.provisioningUri}>open the setup link</a>; otherwise add an account and enter this key:
+              Scan the QR code with an authenticator app (for example Google Authenticator, Microsoft Authenticator or 1Password).
+              On this device you can <a href={setup.provisioningUri}>open the setup link</a> instead, or add an account and enter this key:
               <code className="security-secret">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
             </li>
             <li>Enter the six-digit code the app shows.</li>
@@ -456,6 +597,36 @@ function TwoStepSection({ session }: { session: AccountSession }) {
         </form>
       ) : null}
 
+      {isOn && step === "idle" && !managing ? (
+        <div className="workflow-form-footer security-manage-actions">
+          <button className="workspace-select-button" onClick={() => { setManaging("codes"); setNewCodes([]); }} type="button">
+            Get new recovery codes
+          </button>
+          <button className="workspace-danger-button" onClick={() => { setManaging("off"); setNewCodes([]); }} type="button">
+            Turn off
+          </button>
+        </div>
+      ) : null}
+      {isOn && managing ? (
+        <ManageTwoStep
+          action={managing}
+          onCancel={() => setManaging(null)}
+          onCodes={(codes) => {
+            setManaging(null);
+            setNewCodes(codes);
+          }}
+          onDisabled={() => {
+            setManaging(null);
+            setIsOn(false);
+            setNotice({
+              tone: "success",
+              text: "Two-step verification is off. Your other devices were signed out. You can turn it on again at any time.",
+            });
+          }}
+          session={session}
+        />
+      ) : null}
+      {newCodes.length > 0 ? <RecoveryCodes codes={newCodes} /> : null}
       {step === "done" ? (
         <>
           <RecoveryCodes codes={recoveryCodes} />
