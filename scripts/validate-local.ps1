@@ -142,6 +142,9 @@ try {
     Invoke-ProjectCheck -Arguments @('run', 'typecheck:web')
     Invoke-ProjectCheck -Arguments @('run', 'build:web')
 
+    Write-Output 'Running web browser tests (requires: npx --workspace @church-erp/web playwright install chromium).'
+    Invoke-ProjectCheck -Arguments @('run', 'test:e2e:web')
+
     Write-Output 'Starting the API and probing its health endpoint.'
     Invoke-ApiHealthCheck
 
