@@ -65,9 +65,10 @@ Update this file after every meaningful implementation change.
 - Added a presentation-only workspace shell and responsive UI previews for overview, members, membership requests, transfers, attendance, events, ministries, announcements, reports, subscription, and organization settings. Preview data was synthetic and clearly labelled; write actions were disabled and member search/status filters initially operated only on local sample records.
 - Expanded the preview to cover organization setup/structure, assignments and roles, duplicate review, audit/activity history, controlled exports, account profile/notification/security screens, workflow forms and detail views, announcement/transfer/request review panels, a local event-calendar toggle, platform operations, and preview-only legal notice pages.
 - Added clear public landing-page entry points, mobile workspace navigation, app loading/error/not-found states, presentation-only subscription lifecycle and payment/evidence layouts, and dedicated platform administration navigation for organizations, subscriptions, support access, audit, operations, and configuration.
-- Implemented the authenticated organization-assignment creation route, server-side assignment validation, CSRF protection, and admin-only assignment enforcement for verified organization administrators.
+- Drafted organization-assignment list/create/revoke routes and service logic. **Not functional and now gated fail-closed (2026-11-30):** the runtime role has SELECT-only grants on `organization_assignments` and RLS limits rows to the caller's own assignment, so list returned only the caller's row and create/revoke failed at the database. No migration accompanied the change; unit tests passed only because Prisma was mocked. The assignment permissions are withheld from every role until the database support, API rework and integration tests land (plan increments 2–3).
 - Added the organization dashboard summary authorization gate to require the verified organization read permission before returning live org-scoped summary counts.
-- Enforced MFA-backed backend authorization for privileged organization roles so organization administrators and other high-impact org assignments cannot be used without active MFA enrollment.
+- Added MFA enrollment checks for `ORGANIZATION_ADMINISTRATOR` and `PASTOR_CHURCH_LEADER` on the organization-context (`TenantGuard`) path. **Incomplete:** the member-data path (`MemberAccessGuard`: members, membership requests, transfers) does not check MFA, and the Pastor requirement is not yet recorded as a decision (see Open Questions).
+- Increment 0 stabilization (2026-11-30): withheld non-functional assignment permissions, added CSRF protection and UUID validation to the revoke route, added a regression test requiring the CSRF guard on every state-changing session route, and removed the `context/` `.gitignore` rule that (case-insensitively on Windows) hid new `Context/` files from git.
 - Synthetic data remains marked as preview content outside the connected member reads; no fake authentication, real file uploads, privileged actions, or unapproved mutations were introduced. Existing organization access and identity flows remain separate.
 - Validated the expanded web UI with ESLint, TypeScript, and a production build; all passed. Production HTTP smoke checks returned 200 for 53 public, workspace, form, detail, and platform routes. Browser visual automation could not run because the Playwright Chromium binary is not installed.
 - Added tenant-scoped `Person`, explicit one-to-one `AccountPersonLink`, and organization-scoped `Membership` data with RLS and read-only runtime grants. Family name is optional, following the approved UX/privacy refinement.
@@ -118,6 +119,16 @@ Prototype completion is not feature completion. Do not enable a screen's
 mutations or present its synthetic records as live data until its wiring and
 validation above are completed.
 
+## Authorization Delivery Plan (approved 2026-11-30)
+
+| # | Increment | Status |
+|---|---|---|
+| 0 | Stabilize `main`: gate non-functional assignment permissions, CSRF on revoke, `.gitignore` fix, tracker correction | Complete |
+| 1 | Central authorization policy: one machine-readable role→permission map, one organization-context resolver shared by `TenantGuard` and `MemberAccessGuard`, per-route permission declaration, uniform privileged-MFA enforcement, role × permission allow/deny tests | Not started; MFA role set decision needed |
+| 2 | Assignment-administration database support (migration only): org-admin-scoped RLS read/write without policy recursion, partial unique index on active assignments, PostgreSQL integration tests incl. concurrency | Not started |
+| 3 | Assignment-administration API: re-enable permissions, 409 on conflict, atomic audit on create/revoke, delegation limits, last-administrator protection | Not started; delegation and target-identification decisions needed |
+| 4 | Assignment-administration UI wiring | Not started |
+
 ## Next Up
 
 - Continue the cross-route manual UX/accessibility review for remaining platform/account/preview routes, including mobile keyboard and screen-reader states.
@@ -131,6 +142,11 @@ validation above are completed.
 - Keep member mutations/lifecycle, transfers, organization onboarding, dashboards, and other business-data endpoints gated until their policies are resolved and authorization/isolation tests pass.
 
 ## Open Questions
+
+- Privileged MFA role set: documents name organization owners/administrators (and platform support); code also requires MFA for `PASTOR_CHURCH_LEADER`. Recommendation: keep both, record the decision, and enforce on every organization-scoped path.
+- Delegation: may an Organization Administrator grant `ORGANIZATION_ADMINISTRATOR`? Recommendation: yes, with MFA on actor and target, audit, and a rule that the last active administrator cannot be revoked.
+- Assignment target identification: the route currently requires an internal account UUID. Recommendation: exact verified-email match with a uniform response for missing/ineligible accounts and rate limiting to avoid enumeration.
+- Assignments per account/organization: recommendation is one active assignment (one role) per account per organization for MVP, matching the current schema.
 
 - API contract generation, client-state strategy, form validation, and test
   framework remain open per CH-07.

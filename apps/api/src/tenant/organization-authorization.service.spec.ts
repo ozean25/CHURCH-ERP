@@ -65,15 +65,21 @@ describe('OrganizationAuthorizationService', () => {
     expect(ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE).toBe(
       'organization.assignment.create',
     );
-    expect(ORGANIZATION_ROLE_PERMISSIONS[OrganizationRole.ORGANIZATION_ADMINISTRATOR]).toEqual(
-      [
-        ORGANIZATION_PERMISSION.READ,
+    // Assignment administration stays fail-closed until its database support
+    // and integration tests exist.
+    for (const role of Object.values(OrganizationRole)) {
+      for (const permission of [
         ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
         ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
         ORGANIZATION_PERMISSION.ASSIGNMENT_UPDATE,
         ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
         ORGANIZATION_PERMISSION.ROLE_MANAGE,
-      ],
+      ]) {
+        expect(roleHasOrganizationPermission(role, permission)).toBe(false);
+      }
+    }
+    expect(ORGANIZATION_ROLE_PERMISSIONS[OrganizationRole.ORGANIZATION_ADMINISTRATOR]).toEqual(
+      [ORGANIZATION_PERMISSION.READ],
     );
     expect(
       roleHasOrganizationPermission(
@@ -113,14 +119,7 @@ describe('OrganizationAuthorizationService', () => {
       tenantId,
       organizationId,
       role: OrganizationRole.ORGANIZATION_ADMINISTRATOR,
-      permissions: [
-        ORGANIZATION_PERMISSION.READ,
-        ORGANIZATION_PERMISSION.ASSIGNMENT_READ,
-        ORGANIZATION_PERMISSION.ASSIGNMENT_CREATE,
-        ORGANIZATION_PERMISSION.ASSIGNMENT_UPDATE,
-        ORGANIZATION_PERMISSION.ASSIGNMENT_REVOKE,
-        ORGANIZATION_PERMISSION.ROLE_MANAGE,
-      ],
+      permissions: [ORGANIZATION_PERMISSION.READ],
     });
     expect(prisma.withUserAccount).toHaveBeenCalledWith(
       accountId,

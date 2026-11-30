@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
@@ -124,11 +125,12 @@ export class TenantController {
     );
   }
 
-  @UseGuards(SessionAuthGuard, TenantGuard)
+  @UseGuards(SessionAuthGuard, TenantGuard, CsrfGuard)
   @Delete('current/assignments/:assignmentId')
   revokeAssignment(
     @Req() request: AuthorizedTenantRequest,
-    @Param('assignmentId') assignmentId: string,
+    @Param('assignmentId', new ParseUUIDPipe({ version: '4' }))
+    assignmentId: string,
   ) {
     if (
       !(request.permissions ?? []).includes(
