@@ -21,6 +21,15 @@ export type E2EFixture = {
     /** Two secretaries for the member-records journey (one adds, one approves). */
     recordsSecretary: { id: string; email: string };
     recordsApprover: { id: string; email: string };
+    /** Attendance journey (DEC-091 to DEC-094). */
+    attendanceAdmin: { id: string; email: string };
+    attendanceSecretary: { id: string; email: string };
+    auditor: { id: string; email: string };
+  };
+  /** Seeded memberships: one that can be marked present, one that cannot. */
+  members: {
+    active: { id: string; displayName: string };
+    terminated: { id: string; displayName: string };
   };
 };
 
@@ -94,6 +103,13 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
       newcomer: account("newcomer"),
       recordsSecretary: account("records-secretary"),
       recordsApprover: account("records-approver"),
+      attendanceAdmin: account("attendance-admin"),
+      attendanceSecretary: account("attendance-secretary"),
+      auditor: account("auditor"),
+    },
+    members: {
+      active: { id: randomUUID(), displayName: "Grace Mwale" },
+      terminated: { id: randomUUID(), displayName: "Grace Phiri" },
     },
   };
   const mfaKey = process.env.E2E_MFA_ENCRYPTION_KEY;
@@ -142,12 +158,12 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
         emailVerifiedAt: new Date(),
       })),
     });
-    await transaction.mfaCredential.create({
-      data: {
-        userAccountId: fixture.accounts.admin.id,
-        encryptedSecret: encryptTotpSecret(E2E_ADMIN_TOTP_SECRET, fixture.accounts.admin.id, mfaKey),
+    await transaction.mfaCredential.createMany({
+      data: [fixture.accounts.admin.id, fixture.accounts.attendanceAdmin.id].map((userAccountId) => ({
+        userAccountId,
+        encryptedSecret: encryptTotpSecret(E2E_ADMIN_TOTP_SECRET, userAccountId, mfaKey),
         enabledAt: new Date(),
-      },
+      })),
     });
     await transaction.organizationAssignment.createMany({
       data: [
@@ -171,8 +187,39 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
             role: "MEMBERSHIP_SECRETARY" as const,
           }),
         ),
+        ...([
+          [fixture.accounts.attendanceAdmin.id, "ORGANIZATION_ADMINISTRATOR"],
+          [fixture.accounts.attendanceSecretary.id, "MEMBERSHIP_SECRETARY"],
+          [fixture.accounts.auditor.id, "READ_ONLY_AUDITOR"],
+        ] as const).map(([userAccountId, role]) => ({
+          userAccountId,
+          organizationId: fixture.organizationId,
+          tenantId: fixture.tenantId,
+          role,
+        })),
       ],
     });
+    for (const [key, status] of [["active", "ACTIVE"], ["terminated", "TERMINATED"]] as const) {
+      const member = fixture.members[key];
+      const personId = randomUUID();
+      const [givenName, familyName] = member.displayName.split(" ");
+      await transaction.person.createMany({
+        data: [{ id: personId, tenantId: fixture.tenantId, givenName, familyName }],
+      });
+      await transaction.membership.createMany({
+        data: [
+          {
+            id: member.id,
+            tenantId: fixture.tenantId,
+            organizationId: fixture.organizationId,
+            personId,
+            status,
+            joinedAt: new Date("2020-01-01T00:00:00.000Z"),
+            ...(status === "TERMINATED" ? { endedAt: new Date("2025-01-01T00:00:00.000Z") } : {}),
+          },
+        ],
+      });
+    }
   });
   return fixture;
 }
@@ -191,7 +238,11 @@ export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promis
       },
     });
     const tenantIds = [fixture.tenantId, fixture.otherTenantId];
-    // History references memberships, which reference people.
+    // Attendance references memberships; history references memberships,
+    // which reference people.
+    await transaction.attendanceHistory.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await transaction.attendanceRecord.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await transaction.attendanceSession.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.membershipHistory.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.membership.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.person.deleteMany({ where: { tenantId: { in: tenantIds } } });
