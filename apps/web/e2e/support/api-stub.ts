@@ -2,8 +2,18 @@ import type { Page, Request } from "@playwright/test";
 
 type StubResponse = { status: number; body?: unknown };
 
-/** Keyed by "<METHOD> <path>", for example "GET /api/v1/auth/session". */
-export type ApiStubs = Record<string, StubResponse>;
+/**
+ * Keyed by "<METHOD> <path>", for example "GET /api/v1/auth/session". An array
+ * is served in order, repeating its last entry, to model state that changes
+ * after a mutation.
+ */
+export type ApiStubs = Record<string, StubResponse | StubResponse[]>;
+
+export type RecordedRequest = {
+  key: string;
+  headers: Record<string, string>;
+  body: unknown;
+};
 
 /**
  * Stubs every API request at the network layer. Unlisted endpoints fail the
@@ -14,6 +24,8 @@ export type ApiStubs = Record<string, StubResponse>;
 export async function stubApi(page: Page, stubs: ApiStubs) {
   const calls: string[] = [];
   const unexpected: string[] = [];
+  const requests: RecordedRequest[] = [];
+  const served = new Map<string, number>();
 
   await page.route(/\/api\/v1\//, async (route) => {
     const request: Request = route.request();
@@ -33,12 +45,23 @@ export async function stubApi(page: Page, stubs: ApiStubs) {
 
     const key = `${request.method()} ${new URL(request.url()).pathname}`;
     calls.push(key);
-    const stub = stubs[key];
-    if (!stub) {
+    const postData = request.postData();
+    requests.push({
+      key,
+      headers: await request.allHeaders(),
+      body: postData ? (JSON.parse(postData) as unknown) : undefined,
+    });
+
+    const configured = stubs[key];
+    if (!configured) {
       unexpected.push(key);
       await route.fulfill({ status: 599, headers: cors, body: "" });
       return;
     }
+    const sequence = Array.isArray(configured) ? configured : [configured];
+    const index = served.get(key) ?? 0;
+    served.set(key, index + 1);
+    const stub = sequence[Math.min(index, sequence.length - 1)];
 
     await route.fulfill({
       status: stub.status,
@@ -47,7 +70,7 @@ export async function stubApi(page: Page, stubs: ApiStubs) {
     });
   });
 
-  return { calls, unexpected };
+  return { calls, unexpected, requests };
 }
 
 export const signedInSession: StubResponse = {
@@ -57,3 +80,10 @@ export const signedInSession: StubResponse = {
     csrfToken: "test-csrf-token",
   },
 };
+
+export function sessionFor(email: string): StubResponse {
+  return {
+    status: 200,
+    body: { account: { email, emailVerified: true }, csrfToken: "test-csrf-token" },
+  };
+}

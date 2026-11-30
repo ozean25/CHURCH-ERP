@@ -10,7 +10,6 @@ const formSections = [
   "ministries",
   "communications",
   "organization-setup",
-  "assignments",
   "subscription",
   "reports",
   "exports",
