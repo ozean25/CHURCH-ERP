@@ -142,6 +142,18 @@ validation above are completed.
 | 3 | Assignment-administration API: re-enable permissions, 409 on conflict, atomic audit on create/revoke, delegation limits (DEC-083), email-based target lookup (DEC-084), one role per organization (DEC-085), last-administrator protection | Complete |
 | 4 | Assignment-administration UI wiring | Complete; browser-verified |
 
+## Member Record Management Plan (decisions approved 2026-11-30)
+
+Unblocks attendance and ministries, which need people records. Each increment
+on its own branch.
+
+| # | Increment | Status |
+|---|---|---|
+| M1 | Database: append-only `membership_history`; staff insert of person + `PENDING_APPROVAL` membership with `created_by_account_id`; secretary-only status-transition and correction policies; unique membership number per organization; integration tests incl. tenant isolation and concurrency | Not started |
+| M2 | API: `POST /members` (create, DEC-087/088), corrections with reason (`member.update`), `POST /members/:id/status` with an explicit transition table (DEC-089/090), history read; approval queue includes staff-created records and blocks creator self-approval; audit events | Not started |
+| M3 | UI: replace the "Add a member" preview with the live form (removing the preview per DEC-086); record page status actions with reason and confirmation; history panel | Not started |
+| M4 | Real-API browser tests for create → approve by another secretary → inactivate → terminate | Not started |
+
 ## Next Up
 
 - Continue the cross-route manual UX/accessibility review for remaining platform/account/preview routes, including mobile keyboard and screen-reader states.
@@ -156,7 +168,8 @@ validation above are completed.
 
 ## Open Questions
 
-- Preview-only sections (attendance, events, ministries, communications, reports, subscription, settings, organization setup/structure, duplicate review, activity history, exports, notifications) are shown to every role because no permissions exist for them yet. Decide per role whether previews should be hidden (for example administration previews for members) or keep showing them for stakeholder review.
+- Resolved 2026-11-30 (DEC-086): previews remain labelled development/stakeholder aids, unfiltered by role, and each is removed when its module is implemented or if it obstructs development.
+- Resolved 2026-11-30 (DEC-087–DEC-090): member record creation, fields, status authority and rejoining.
 
 - Resolved 2026-11-30 (see CH-01 DEC-082–DEC-085): privileged MFA roles, administrator delegation, assignment target identification, and one role per account per organization.
 
