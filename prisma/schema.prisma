@@ -43,6 +43,12 @@ enum OrganizationRole {
   MEMBER
 }
 
+enum AttendanceHistoryEvent {
+  RECORDED
+  CORRECTED
+  MEMBERS_UPDATED
+}
+
 enum MembershipHistoryEvent {
   CREATED
   STATUS_CHANGED
@@ -355,6 +361,7 @@ model Membership {
   createdByAccountId String?        @map("created_by_account_id") @db.Uuid
   createdByAccount UserAccount?     @relation("MembershipCreator", fields: [createdByAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   history          MembershipHistory[]
+  attendanceRecords AttendanceRecord[]
   transferRequests MembershipTransfer[]
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -439,4 +446,63 @@ model TransferApproval {
   @@unique([transferId, stage], map: "transfer_approvals_transfer_stage_key")
   @@index([tenantId, organizationId, decidedAt], map: "transfer_approvals_org_decided_idx")
   @@map("transfer_approvals")
+}
+
+// Attendance (DEC-091 to DEC-094; migration 20261130190000_attendance).
+// Foreign keys to organizations and user_accounts, the unique expression index
+// on lower(btrim(gathering_name)), RLS policies and the consistency triggers
+// exist in the database only; Prisma declares the relations the code uses.
+
+/// A named gathering at an instant, with its totals.
+model AttendanceSession {
+  id                  String              @id @default(uuid()) @db.Uuid
+  tenantId            String              @map("tenant_id") @db.Uuid
+  organizationId      String              @map("organization_id") @db.Uuid
+  gatheringName       String              @map("gathering_name")
+  occurredAt          DateTime            @map("occurred_at") @db.Timestamptz(6)
+  headcountTotal      Int                 @map("headcount_total")
+  visitorCount        Int                 @default(0) @map("visitor_count")
+  recordedByAccountId String?             @map("recorded_by_account_id") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  records             AttendanceRecord[]
+  history             AttendanceHistory[]
+
+  @@unique([id, organizationId, tenantId], map: "attendance_sessions_id_org_tenant_key")
+  @@index([tenantId, organizationId, occurredAt], map: "attendance_sessions_org_time_idx")
+  @@map("attendance_sessions")
+}
+
+/// A member marked present at a session (visible to Pastors and Secretaries only).
+model AttendanceRecord {
+  id                  String            @id @default(uuid()) @db.Uuid
+  tenantId            String            @map("tenant_id") @db.Uuid
+  organizationId      String            @map("organization_id") @db.Uuid
+  sessionId           String            @map("session_id") @db.Uuid
+  membershipId        String            @map("membership_id") @db.Uuid
+  recordedByAccountId String?           @map("recorded_by_account_id") @db.Uuid
+  recordedAt          DateTime          @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  session             AttendanceSession @relation(fields: [sessionId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "attendance_records_session_fkey")
+  membership          Membership        @relation(fields: [membershipId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "attendance_records_membership_fkey")
+
+  @@unique([sessionId, membershipId], map: "attendance_records_session_membership_key")
+  @@index([tenantId, membershipId], map: "attendance_records_membership_idx")
+  @@map("attendance_records")
+}
+
+/// Append-only corrections and member-change counts; never member identities.
+model AttendanceHistory {
+  id             String                 @id @default(uuid()) @db.Uuid
+  tenantId       String                 @map("tenant_id") @db.Uuid
+  organizationId String                 @map("organization_id") @db.Uuid
+  sessionId      String                 @map("session_id") @db.Uuid
+  event          AttendanceHistoryEvent
+  changes        Json?
+  reason         String?
+  actorAccountId String?                @map("actor_account_id") @db.Uuid
+  occurredAt     DateTime               @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  session        AttendanceSession      @relation(fields: [sessionId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "attendance_history_session_fkey")
+
+  @@index([tenantId, sessionId, occurredAt], map: "attendance_history_session_idx")
+  @@map("attendance_history")
 }
