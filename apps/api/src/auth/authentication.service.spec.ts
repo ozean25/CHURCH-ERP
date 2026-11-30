@@ -87,7 +87,7 @@ describe('AuthenticationService', () => {
   it('rate-limits and creates sessions for active accounts', async () => {
     const { audit, prisma, rateLimit, service, sessions } = createService();
     await expect(
-      service.login(' Person@Example.Test ', 'a long password', '127.0.0.1'),
+      service.login(' Person@Example.Test ', 'a long password', '127.0.0.1', 'Chrome on Windows'),
     ).resolves.toEqual(createdSession);
 
     // DEC-097: the network limit counts failures only.
@@ -102,10 +102,11 @@ describe('AuthenticationService', () => {
       account.email,
     );
     expect(rateLimit.clearLoginFailures).toHaveBeenCalledWith(account.email);
-    expect(sessions.createSession).toHaveBeenCalledWith(account.id, {
-      idleTimeoutSeconds: 1800,
-      absoluteLifetimeSeconds: 604800,
-    });
+    expect(sessions.createSession).toHaveBeenCalledWith(
+      account.id,
+      { idleTimeoutSeconds: 1800, absoluteLifetimeSeconds: 604800 },
+      'Chrome on Windows',
+    );
     expect(prisma.userAccount.updateMany).toHaveBeenCalledWith({
       where: {
         id: account.id,

@@ -144,6 +144,8 @@ model UserSession {
   idleExpiresAt      DateTime    @map("idle_expires_at") @db.Timestamptz(6)
   absoluteExpiresAt  DateTime    @map("absolute_expires_at") @db.Timestamptz(6)
   revokedAt          DateTime?   @map("revoked_at") @db.Timestamptz(6)
+  /// Coarse device description ("Chrome on Windows"); never the raw User-Agent.
+  deviceLabel        String?     @map("device_label") @db.VarChar(80)
   userAccount        UserAccount @relation(fields: [userAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 

@@ -36,6 +36,7 @@ export class AuthenticationService {
     email: string,
     password: string,
     networkAddress: string,
+    deviceLabel: string | null = null,
   ): Promise<CreatedSession | { mfaRequired: true; challengeToken: string }> {
     this.csrf.assertConfigured();
     const normalizedEmail = email.trim().toLowerCase();
@@ -116,13 +117,14 @@ export class AuthenticationService {
       );
     }
 
-    return this.createAuthenticatedSession(account);
+    return this.createAuthenticatedSession(account, deviceLabel);
   }
 
   async completeMfaLogin(
     challengeToken: string,
     code: string,
     networkAddress: string,
+    deviceLabel: string | null = null,
   ): Promise<CreatedSession> {
     this.csrf.assertConfigured();
     const verifiedChallenge = await this.mfa.completeLoginChallenge(
@@ -152,7 +154,7 @@ export class AuthenticationService {
     ) {
       throw new UnauthorizedException('Authentication required.');
     }
-    return this.createAuthenticatedSession(account);
+    return this.createAuthenticatedSession(account, deviceLabel);
   }
 
   private async createAuthenticatedSession(account: {
@@ -162,8 +164,8 @@ export class AuthenticationService {
     status: UserAccountStatus;
     emailVerifiedAt: Date | null;
     credentialVersion: number;
-  }): Promise<CreatedSession> {
-    const session = await this.sessions.createSession(account.id, SESSION_POLICY);
+  }, deviceLabel: string | null): Promise<CreatedSession> {
+    const session = await this.sessions.createSession(account.id, SESSION_POLICY, deviceLabel);
 
     try {
       const authenticationRecorded = await this.prisma.userAccount.updateMany({

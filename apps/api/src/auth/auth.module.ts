@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountSessionsService } from './account-sessions.service';
 import { AuthController } from './auth.controller';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuditService } from './audit.service';
@@ -20,6 +21,7 @@ import { VerificationEmailService } from './verification-email.service';
 @Module({
   controllers: [AuthController],
   providers: [
+    AccountSessionsService,
     AuthRateLimitService,
     AuditService,
     AuthenticationService,

@@ -11,9 +11,16 @@ const session = (mfaEnabled = false) => ({
   },
 });
 
+const devices = [
+  { id: "11111111-1111-4111-8111-111111111111", deviceLabel: "Chrome on Windows", signedInAt: "2026-11-30T08:00:00.000Z", lastActiveAt: new Date().toISOString(), current: true },
+  { id: "22222222-2222-4222-8222-222222222222", deviceLabel: "Safari on iPhone", signedInAt: "2026-11-29T08:00:00.000Z", lastActiveAt: "2026-11-29T09:00:00.000Z", current: false },
+  { id: "33333333-3333-4333-8333-333333333333", deviceLabel: null, signedInAt: "2026-11-28T08:00:00.000Z", lastActiveAt: "2026-11-28T09:00:00.000Z", current: false },
+];
+
 async function openSecurity(page: Page, stubs: ApiStubs = {}) {
   const api = await stubApi(page, {
     "GET /api/v1/auth/session": session(),
+    "GET /api/v1/auth/sessions": { status: 200, body: { items: [devices[0]] } },
     ...stubs,
   });
   await page.goto("/app/security");
@@ -75,7 +82,10 @@ test.describe("account security", () => {
   });
 
   test("shows two-step verification as on", async ({ page }) => {
-    await stubApi(page, { "GET /api/v1/auth/session": session(true) });
+    await stubApi(page, {
+      "GET /api/v1/auth/session": session(true),
+      "GET /api/v1/auth/sessions": { status: 200, body: { items: [devices[0]] } },
+    });
     await page.goto("/app/security");
     const section = main(page).getByRole("region", { name: "Two-step verification" });
     await expect(section).toContainText("On. Signing in needs your password and a code");
@@ -125,5 +135,43 @@ test.describe("account security", () => {
     await main(page).getByRole("button", { name: "Change password" }).click();
     await expect(main(page).getByRole("alert")).toHaveText("The new passwords do not match.");
     expect(api.calls.some((key) => key.endsWith("password/change"))).toBe(false);
+  });
+
+  test("lists signed-in devices with this one first and signs out another", async ({ page }) => {
+    const api = await openSecurity(page, {
+      "GET /api/v1/auth/sessions": [
+        { status: 200, body: { items: devices } },
+        { status: 200, body: { items: [devices[0], devices[2]] } },
+      ],
+      "POST /api/v1/auth/sessions/22222222-2222-4222-8222-222222222222/revoke": { status: 204 },
+    });
+    const list = main(page).getByRole("list", { name: "Signed-in devices" });
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expect(list.getByRole("listitem").first()).toContainText("Chrome on Windows");
+    await expect(list.getByRole("listitem").first()).toContainText("This device");
+    await expect(list.getByRole("listitem").nth(2)).toContainText("Unknown device");
+
+    await list.getByRole("button", { name: "Sign out Safari on iPhone" }).click();
+    await expect(main(page).getByRole("status").filter({ hasText: "was signed out" })).toHaveText(
+      "Safari on iPhone was signed out.",
+    );
+    await expect(list.getByRole("listitem")).toHaveCount(2);
+    const revoke = api.requests.find(({ key }) => key.endsWith("/revoke"))!;
+    expect(revoke.headers["x-csrf-token"]).toBe("csrf-token");
+  });
+
+  test("signs out all other devices at once", async ({ page }) => {
+    await openSecurity(page, {
+      "GET /api/v1/auth/sessions": [
+        { status: 200, body: { items: devices } },
+        { status: 200, body: { items: [devices[0]] } },
+      ],
+      "POST /api/v1/auth/sessions/revoke-others": { status: 200, body: { signedOut: 2 } },
+    });
+    await main(page).getByRole("button", { name: "Sign out all other devices" }).click();
+    await expect(main(page).getByRole("status").filter({ hasText: "signed out" })).toHaveText(
+      "2 other devices were signed out.",
+    );
+    await expect(main(page).getByRole("list", { name: "Signed-in devices" }).getByRole("listitem")).toHaveCount(1);
   });
 });
