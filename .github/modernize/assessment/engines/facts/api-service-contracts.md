@@ -42,6 +42,12 @@ All application routes are prefixed with `/api/v1`. The auth routes apply DTO va
 | Members | POST | `/api/v1/members` | `CreateMemberDto`, `X-Organization-ID`, session, CSRF; `member.create` | Member (`PENDING_APPROVAL`); 201. 400 invalid date, 409 duplicate membership number |
 | Members | PATCH | `/api/v1/members/:memberId` | `CorrectMemberDto` (fields + required `reason`), CSRF; `member.update` | Member. 400 no change, 404, 409 duplicate number or transferred/rejected |
 | Members | POST | `/api/v1/members/:memberId/status` | `ChangeMemberStatusDto` (`status`, `reason`), CSRF; `membership.status.manage` | Member. 404, 409 disallowed move, concurrent change, or active elsewhere |
+| Attendance | GET | `/api/v1/attendance/summary` | `from`, `to` (local dates), `X-Organization-ID`; `attendance.summary.read` | Totals, average and per-gathering breakdown |
+| Attendance | GET | `/api/v1/attendance/sessions` | `from`, `to`; `attendance.summary.read` | `{ timeZone, items: Session[] }` (max 500) |
+| Attendance | GET | `/api/v1/attendance/sessions/:sessionId` | UUID; `attendance.summary.read` | Session with history; `members` only with `attendance.read` |
+| Attendance | POST | `/api/v1/attendance/sessions` | `RecordSessionDto`, CSRF; `attendance.record` (+ `attendance.member.mark` with members) | Session; 201. 400 counts or date, 409 duplicate, 422 ineligible member |
+| Attendance | PATCH | `/api/v1/attendance/sessions/:sessionId` | `CorrectSessionDto` (+ `reason`), CSRF; `attendance.update` | Session. 400 no change, 404, 409 duplicate or headcount |
+| Attendance | PUT | `/api/v1/attendance/sessions/:sessionId/members` | `UpdateSessionMembersDto`, CSRF; `attendance.member.mark` | Session. 400, 404, 409 headcount, 422 ineligible member |
 | Members | GET | `/api/v1/members/:memberId/history` | `X-Organization-ID`; `membership.history.read` | `{ items: HistoryEntry[] }` newest first |
 | Dashboard | GET | `/api/v1/dashboard/summary` | `X-Organization-ID` and authenticated session | `DashboardSummary` |
 | Membership requests | GET | `/api/v1/membership-requests/organizations` | `ListRequestableOrganizationsQueryDto` and authenticated session | Paginated `RequestableOrganization` list; only active organization ID, name, and type |

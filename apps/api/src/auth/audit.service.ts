@@ -39,6 +39,13 @@ export const MEMBER_RECORD_AUDIT_EVENT = {
   STATUS_CHANGED: 'membership.status.changed',
 } as const;
 
+/** Attendance audit metadata holds counts, never member identities (DEC-093). */
+export const ATTENDANCE_AUDIT_EVENT = {
+  RECORDED: 'attendance.session.recorded',
+  CORRECTED: 'attendance.session.corrected',
+  MEMBERS_UPDATED: 'attendance.members.updated',
+} as const;
+
 export const ORGANIZATION_ASSIGNMENT_AUDIT_EVENT = {
   CREATED: 'organization.assignment.created',
   REVOKED: 'organization.assignment.revoked',
@@ -52,6 +59,8 @@ export type MembershipTransferAuditEvent =
   (typeof MEMBERSHIP_TRANSFER_AUDIT_EVENT)[keyof typeof MEMBERSHIP_TRANSFER_AUDIT_EVENT];
 export type MemberRecordAuditEvent =
   (typeof MEMBER_RECORD_AUDIT_EVENT)[keyof typeof MEMBER_RECORD_AUDIT_EVENT];
+export type AttendanceAuditEvent =
+  (typeof ATTENDANCE_AUDIT_EVENT)[keyof typeof ATTENDANCE_AUDIT_EVENT];
 export type OrganizationAssignmentAuditEvent =
   (typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT)[keyof typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT];
 
@@ -61,7 +70,8 @@ export type AuditEventInput = {
     | MembershipAuditEvent
     | MembershipTransferAuditEvent
     | OrganizationAssignmentAuditEvent
-    | MemberRecordAuditEvent;
+    | MemberRecordAuditEvent
+    | AttendanceAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;

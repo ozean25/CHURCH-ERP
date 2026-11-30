@@ -589,6 +589,9 @@ It lists only permissions that guard implemented operations:
 | `member.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor |
 | `membership.request.read` / `.verify` / `.approve` / `.reject` | Membership Secretary |
 | `member.create`, `member.update`, `membership.status.manage`, `membership.history.read` | Membership Secretary (DEC-087–DEC-090) |
+| `attendance.summary.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor (DEC-093) |
+| `attendance.record`, `attendance.update` | Organization Administrator, Pastor/Church Leader, Membership Secretary (DEC-092) |
+| `attendance.read`, `attendance.member.mark` | Pastor/Church Leader, Membership Secretary (DEC-092, DEC-093) |
 | `transfer.read`, `transfer.initiate.on_behalf`, `transfer.source.release`, `transfer.accept`, `transfer.reject` | Membership Secretary |
 | `member.read.own`, `transfer.read.own`, `transfer.initiate.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
 | `organization.assignment.read` / `.create` / `.revoke` | Organization Administrator (MFA required; also enforced by RLS, CH-04 §8.3) |
@@ -622,7 +625,7 @@ Enforcement:
   member context, matching the resolver's no-fallback rule.
 - RLS policies that name `MEMBERSHIP_SECRETARY` are defence in depth and must be
   updated by migration whenever the matrix changes.
-- Attendance (DEC-091–DEC-094), when implemented, refines the "Attendance"
+- Attendance (DEC-091–DEC-094), implemented, refines the "Attendance"
   row of §5 for privacy (CH-10 §8.3): totals for Organization Administrators,
   Pastors, Membership Secretaries and Read-only Auditors; who attended for
   Pastors and Membership Secretaries only; headcount recording and correction
