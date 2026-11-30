@@ -352,6 +352,15 @@ The following table defines the initial permitted transitions.
 
 Transitions must be implemented explicitly. The backend must reject unsupported transitions even when a user has general permission to edit membership records.
 
+Approved implementation rules (DEC-087–DEC-090):
+
+- Staff-created memberships start in `PENDING_APPROVAL` and use the same
+  approval step as requests; the creating account cannot decide them.
+- Only an assigned Membership Secretary performs `ACTIVE` ↔ `INACTIVE` and
+  termination, with a required reason recorded in membership history and the
+  audit trail.
+- `TERMINATED` has no outgoing transition. Rejoining creates a new membership.
+
 ## 7.2 Membership corrections
 
 Corrections to historical membership information must be handled separately from ordinary profile updates.
@@ -804,7 +813,7 @@ Before a controlled pilot, automated tests must verify:
 | WF-02 | Source-organization approval | Determine when it is mandatory and define escalation |
 | WF-03 | Transfer deadlines | Define review deadlines and overdue handling |
 | WF-04 | Primary membership invariant | Finalize rules for branches, congregations and exceptional cases |
-| WF-05 | Rejoining after termination | Define permitted transitions and historical behavior |
+| WF-05 | Rejoining after termination | Resolved by DEC-090: `TERMINATED` is final; rejoining creates a new membership |
 | WF-06 | Duplicate matching | Define permitted matching signals and reviewer visibility |
 | WF-07 | Merge recovery | Define correction and recovery procedures |
 | WF-08 | Organization separation | Define authority, migration approval and data export rules |

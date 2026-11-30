@@ -621,6 +621,10 @@ Enforcement:
   member context, matching the resolver's no-fallback rule.
 - RLS policies that name `MEMBERSHIP_SECRETARY` are defence in depth and must be
   updated by migration whenever the matrix changes.
+- Member record management (DEC-087–DEC-090), when implemented: `member.create`,
+  `member.update` (corrections), `membership.status.manage` and
+  `membership.history.read` are granted to Membership Secretary only;
+  Organization Administrators, Pastors and Read-only Auditors keep `member.read`.
 - Assignment administration (DEC-083–DEC-085): assignable roles are
   Organization Administrator, Pastor/Church Leader, Membership Secretary,
   Ministry Leader, Communications Officer and Read-only Auditor. `MEMBER` is
