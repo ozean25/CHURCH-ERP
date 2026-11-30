@@ -31,6 +31,7 @@ All application routes are prefixed with `/api/v1`. The auth routes apply DTO va
 | Auth | GET | `/api/v1/auth/session` | Session cookie | Account and session-expiry data plus CSRF token |
 | Auth | POST | `/api/v1/auth/logout` | Session cookie and CSRF header | Empty response; 204 |
 | Tenant | GET | `/api/v1/tenants/available-organizations` | Authenticated session | Authorized organization list |
+| Tenant | GET | `/api/v1/tenants/current/context` | `X-Organization-ID` and authenticated session | Organization identity plus the caller's verified role and permissions |
 | Tenant | GET | `/api/v1/tenants/current` | `X-Organization-ID` and authenticated session | Authorized tenant summary or `null` |
 | Tenant | GET | `/api/v1/tenants/current/organizations` | `X-Organization-ID` and authenticated session | Authorized organization list |
 | Members | GET | `/api/v1/members` | `ListMembersQueryDto` and `X-Organization-ID` | Paginated member list |

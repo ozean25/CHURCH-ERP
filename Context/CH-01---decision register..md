@@ -138,13 +138,17 @@ A decision is considered confirmed only where the project history supports it. R
 | DEC-079 | A member may initiate a transfer of their own active membership. A Membership Secretary assigned to the source organization may initiate on the member's behalf after recording that the member authorized it. | Confirmed |
 | DEC-080 | A transfer requires source Membership Secretary release followed by receiving Membership Secretary acceptance. The source membership remains active until final acceptance; completion changes the source and receiving memberships atomically. | Confirmed |
 | DEC-081 | The receiving organization may see only the member's name and source membership status for transfer review; no contact details or unrelated history are disclosed. | Confirmed |
+| DEC-082 | Organization Administrator and Pastor/Church Leader assignments require an enrolled authenticator (TOTP). The backend enforces this on every organization-scoped request; other organization roles and member self-service do not require MFA in the MVP. (Approved 2026-11-30.) | Confirmed |
+| DEC-083 | An Organization Administrator may grant the Organization Administrator role to another account, provided both actor and target have MFA enabled and the grant is audited. The last active Organization Administrator of an organization cannot be revoked. (Approved 2026-11-30.) | Confirmed |
+| DEC-084 | Organization-assignment targets are identified by exact match on a verified account email. Missing and ineligible accounts receive the same response, and the lookup is rate-limited, to prevent account enumeration. (Approved 2026-11-30.) | Confirmed |
+| DEC-085 | An account holds at most one active assignment (one role) per organization in the MVP. (Approved 2026-11-30.) | Confirmed |
 
 ## 11. Outstanding Decision Register
 
 The following items require explicit closure before the relevant implementation or release milestone:
 
 1. Final tenant-boundary and cross-tenant data-sharing rules.
-2. Final role-permission matrix and delegation rules.
+2. Final role-permission matrix and remaining delegation rules (MFA roles, administrator delegation, target identification and one-role-per-organization are settled by DEC-082–DEC-085).
 3. Membership invariants, exceptions, and rejoining behavior beyond the one-active-membership-per-tenant rule.
 4. Transfer deadlines, cancellation, notification, and escalation policy.
 5. Platform support-access policy.

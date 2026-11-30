@@ -6,9 +6,14 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
-  ORGANIZATION_READ_ROLES,
-  organizationRoleRequiresMfa,
-} from './organization-authorization.service';
+  PERMISSION,
+  roleRequiresMfa,
+  rolesWithAnyPermission,
+} from '../authorization/permissions';
+
+const ORGANIZATION_READ_ROLES = rolesWithAnyPermission(
+  PERMISSION.ORGANIZATION_READ,
+);
 
 @Injectable()
 export class TenantService {
@@ -181,7 +186,7 @@ export class TenantService {
           where: { userAccountId },
           select: { enabledAt: true },
         });
-        if (organizationRoleRequiresMfa(role) && !actorMfa?.enabledAt) {
+        if (roleRequiresMfa(role) && !actorMfa?.enabledAt) {
           throw new ForbiddenException(
             'Privileged organization assignments require the acting administrator to have MFA enabled.',
           );
@@ -208,7 +213,7 @@ export class TenantService {
         }
 
         if (
-          organizationRoleRequiresMfa(role) &&
+          roleRequiresMfa(role) &&
           !targetAccount.mfaCredential?.enabledAt
         ) {
           throw new ForbiddenException(

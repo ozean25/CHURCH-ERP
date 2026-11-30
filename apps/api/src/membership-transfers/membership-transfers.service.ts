@@ -20,13 +20,26 @@ import {
   MEMBERSHIP_TRANSFER_AUDIT_EVENT,
 } from '../auth/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { MemberReadContext } from '../members/member-authorization.service';
+import {
+  hasAnyPermission,
+  hasPermission,
+  OrganizationContext,
+} from '../authorization/organization-context';
+import { Permission, PERMISSION } from '../authorization/permissions';
 import {
   CreateMembershipTransferDto,
   DEFAULT_TRANSFER_PAGE_SIZE,
   ListMembershipTransfersQueryDto,
   MAX_TRANSFER_PAGE_SIZE,
 } from './membership-transfers.dto';
+
+const TRANSFER_STAFF_PERMISSIONS: readonly Permission[] = [
+  PERMISSION.TRANSFER_READ,
+  PERMISSION.TRANSFER_INITIATE_ON_BEHALF,
+  PERMISSION.TRANSFER_SOURCE_RELEASE,
+  PERMISSION.TRANSFER_ACCEPT,
+  PERMISSION.TRANSFER_REJECT,
+];
 
 const ACCESS_DENIED_MESSAGE = 'Membership transfer access is not authorized.';
 const TRANSFER_UNAVAILABLE_MESSAGE = 'The membership transfer was not found.';
@@ -55,7 +68,7 @@ export class MembershipTransfersService {
     private readonly audit: AuditService,
   ) {}
 
-  async listOrganizations(context: MemberReadContext) {
+  async listOrganizations(context: OrganizationContext) {
     return this.prisma.withTenantOrganizationAndUserAccount(
       context.tenantId,
       context.organizationId,
@@ -78,7 +91,7 @@ export class MembershipTransfersService {
   }
 
   async listTransfers(
-    context: MemberReadContext,
+    context: OrganizationContext,
     query: ListMembershipTransfersQueryDto,
   ) {
     const page = query.page ?? 1;
@@ -118,7 +131,7 @@ export class MembershipTransfersService {
     );
   }
 
-  async getTransfer(context: MemberReadContext, transferId: string) {
+  async getTransfer(context: OrganizationContext, transferId: string) {
     return this.prisma.withTenantOrganizationAndUserAccount(
       context.tenantId,
       context.organizationId,
@@ -142,7 +155,7 @@ export class MembershipTransfersService {
   }
 
   async createTransfer(
-    context: MemberReadContext,
+    context: OrganizationContext,
     input: CreateMembershipTransferDto,
   ) {
     return this.prisma.withTenantOrganizationAndUserAccount(
@@ -151,10 +164,11 @@ export class MembershipTransfersService {
       context.userAccountId,
       async (transaction) => {
         await this.assertCurrentAccess(transaction, context);
-        if (
-          context.role !== OrganizationRole.MEMBER &&
-          context.role !== OrganizationRole.MEMBERSHIP_SECRETARY
-        ) {
+        const initiatePermission =
+          context.role === OrganizationRole.MEMBER
+            ? PERMISSION.TRANSFER_INITIATE_OWN
+            : PERMISSION.TRANSFER_INITIATE_ON_BEHALF;
+        if (!hasPermission(context, initiatePermission)) {
           throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
         }
 
@@ -299,7 +313,7 @@ export class MembershipTransfersService {
   }
 
   async reviewTransfer(
-    context: MemberReadContext,
+    context: OrganizationContext,
     transferId: string,
     decision: TransferApprovalDecision,
   ) {
@@ -309,7 +323,13 @@ export class MembershipTransfersService {
       context.userAccountId,
       async (transaction) => {
         await this.assertCurrentAccess(transaction, context);
-        if (context.role !== OrganizationRole.MEMBERSHIP_SECRETARY) {
+        if (
+          !hasAnyPermission(context, [
+            PERMISSION.TRANSFER_SOURCE_RELEASE,
+            PERMISSION.TRANSFER_ACCEPT,
+            PERMISSION.TRANSFER_REJECT,
+          ])
+        ) {
           throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
         }
 
@@ -352,6 +372,15 @@ export class MembershipTransfersService {
         const stage = isSourceStage
           ? TransferApprovalStage.SOURCE_RELEASE
           : TransferApprovalStage.RECEIVING_ACCEPTANCE;
+        const decisionPermission =
+          decision === TransferApprovalDecision.REJECTED
+            ? PERMISSION.TRANSFER_REJECT
+            : isSourceStage
+              ? PERMISSION.TRANSFER_SOURCE_RELEASE
+              : PERMISSION.TRANSFER_ACCEPT;
+        if (!hasPermission(context, decisionPermission)) {
+          throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+        }
         const now = new Date();
         try {
           await transaction.transferApproval.create({
@@ -606,7 +635,7 @@ export class MembershipTransfersService {
   private async toResponse(
     transaction: Prisma.TransactionClient,
     record: TransferRecord,
-    context: MemberReadContext,
+    context: OrganizationContext,
     includeApprovals = false,
   ) {
     const originalOrganizationId = context.organizationId;
@@ -720,20 +749,19 @@ export class MembershipTransfersService {
   }
 
   private buildVisibleWhere(
-    context: MemberReadContext,
+    context: OrganizationContext,
     status?: MembershipTransferStatus,
   ): Prisma.MembershipTransferWhereInput {
-    const scope =
-      context.role === OrganizationRole.MEMBERSHIP_SECRETARY
-        ? [
-            { sourceOrganizationId: context.organizationId },
-            { targetOrganizationId: context.organizationId },
-            { initiatedByAccountId: context.userAccountId },
-          ]
-        : [
-            { memberAccountId: context.userAccountId },
-            { initiatedByAccountId: context.userAccountId },
-          ];
+    const scope = hasPermission(context, PERMISSION.TRANSFER_READ)
+      ? [
+          { sourceOrganizationId: context.organizationId },
+          { targetOrganizationId: context.organizationId },
+          { initiatedByAccountId: context.userAccountId },
+        ]
+      : [
+          { memberAccountId: context.userAccountId },
+          { initiatedByAccountId: context.userAccountId },
+        ];
     return {
       tenantId: context.tenantId,
       ...(status ? { status } : {}),
@@ -743,7 +771,7 @@ export class MembershipTransfersService {
 
   private async assertCurrentAccess(
     transaction: Prisma.TransactionClient,
-    context: MemberReadContext,
+    context: OrganizationContext,
   ) {
     const organization = await transaction.organization.findFirst({
       where: {
@@ -787,7 +815,7 @@ export class MembershipTransfersService {
       return;
     }
 
-    if (context.role !== OrganizationRole.MEMBERSHIP_SECRETARY) {
+    if (!hasAnyPermission(context, TRANSFER_STAFF_PERMISSIONS)) {
       throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
     }
     const assignment = await transaction.organizationAssignment.findFirst({
@@ -795,7 +823,7 @@ export class MembershipTransfersService {
         userAccountId: context.userAccountId,
         tenantId: context.tenantId,
         organizationId: context.organizationId,
-        role: OrganizationRole.MEMBERSHIP_SECRETARY,
+        role: context.role,
         revokedAt: null,
       },
       select: { id: true },

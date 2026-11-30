@@ -15,8 +15,10 @@ import {
 } from '@nestjs/common';
 import { AuthenticatedRequest, SessionAuthGuard } from '../auth/session-auth.guard';
 import { CsrfGuard } from '../auth/csrf.guard';
-import { MemberAccessGuard } from '../members/member-access.guard';
-import { MemberReadRequest } from '../members/member-read-context';
+import { OrganizationContextRequest } from '../authorization/organization-context';
+import { OrganizationContextGuard } from '../authorization/organization-context.guard';
+import { PERMISSION } from '../authorization/permissions';
+import { RequirePermissions } from '../authorization/require-permissions.decorator';
 import {
   CreateMembershipRequestDto,
   ListMembershipRequestsQueryDto,
@@ -24,7 +26,7 @@ import {
 } from './membership-requests.dto';
 import { MembershipRequestsService } from './membership-requests.service';
 
-type MembershipRequest = MemberReadRequest & AuthenticatedRequest;
+type MembershipRequest = OrganizationContextRequest;
 
 @Controller('membership-requests')
 @UsePipes(
@@ -83,50 +85,55 @@ export class MembershipRequestsController {
   }
 
   @Get()
-  @UseGuards(SessionAuthGuard, MemberAccessGuard)
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.MEMBERSHIP_REQUEST_READ)
   listRequests(
     @Req() request: MembershipRequest,
     @Query() query: ListMembershipRequestsQueryDto,
   ) {
-    return this.requests.listRequests(request.memberReadContext!, query);
+    return this.requests.listRequests(request.organizationContext!, query);
   }
 
   @Get(':requestId')
-  @UseGuards(SessionAuthGuard, MemberAccessGuard)
+  @UseGuards(SessionAuthGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.MEMBERSHIP_REQUEST_READ)
   getRequest(
     @Req() request: MembershipRequest,
     @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
   ) {
-    return this.requests.getRequest(request.memberReadContext!, requestId);
+    return this.requests.getRequest(request.organizationContext!, requestId);
   }
 
   @Post(':requestId/verify')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(SessionAuthGuard, CsrfGuard, MemberAccessGuard)
+  @UseGuards(SessionAuthGuard, CsrfGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.MEMBERSHIP_REQUEST_VERIFY)
   verifyRequest(
     @Req() request: MembershipRequest,
     @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
   ) {
-    return this.requests.verifyRequest(request.memberReadContext!, requestId);
+    return this.requests.verifyRequest(request.organizationContext!, requestId);
   }
 
   @Post(':requestId/approve')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(SessionAuthGuard, CsrfGuard, MemberAccessGuard)
+  @UseGuards(SessionAuthGuard, CsrfGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.MEMBERSHIP_REQUEST_APPROVE)
   approveRequest(
     @Req() request: MembershipRequest,
     @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
   ) {
-    return this.requests.approveRequest(request.memberReadContext!, requestId);
+    return this.requests.approveRequest(request.organizationContext!, requestId);
   }
 
   @Post(':requestId/reject')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(SessionAuthGuard, CsrfGuard, MemberAccessGuard)
+  @UseGuards(SessionAuthGuard, CsrfGuard, OrganizationContextGuard)
+  @RequirePermissions(PERMISSION.MEMBERSHIP_REQUEST_REJECT)
   rejectRequest(
     @Req() request: MembershipRequest,
     @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
   ) {
-    return this.requests.rejectRequest(request.memberReadContext!, requestId);
+    return this.requests.rejectRequest(request.organizationContext!, requestId);
   }
 }

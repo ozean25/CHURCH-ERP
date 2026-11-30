@@ -560,10 +560,10 @@ audited operator bootstrap. It requires an active, email-verified account with
 MFA enabled, an active organization and tenant, and no existing active
 organization administrator. The bootstrap revokes the target account's active
 sessions. General assignment creation, delegation, revocation, platform
-support access, permission-cache invalidation, and role-based MFA enforcement
-remain unimplemented. Member creation, updates, status changes, requests,
-transfers, audit history, and other protected business-data operations remain
-unavailable.
+support access, and permission-cache invalidation remain unimplemented. Member
+creation, updates, status changes, audit history, and other protected
+business-data operations remain unavailable; membership requests and
+same-tenant transfers are implemented as described below.
 
 Membership-request implementation baseline:
 
@@ -577,6 +577,45 @@ Membership-request implementation baseline:
 - Organization context and current assignment are revalidated server-side for
   reviewer operations; the requester path does not use a client-supplied tenant
   identifier as authority.
+
+## 17.2 Executable Matrix and Enforcement (Implemented 2026-11-30)
+
+The machine-readable matrix is `apps/api/src/authorization/permissions.ts`.
+It lists only permissions that guard implemented operations:
+
+| Permission | Granted to |
+|---|---|
+| `organization.read` | Organization Administrator, Pastor/Church Leader, Read-only Auditor |
+| `member.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor |
+| `membership.request.read` / `.verify` / `.approve` / `.reject` | Membership Secretary |
+| `transfer.read`, `transfer.initiate.on_behalf`, `transfer.source.release`, `transfer.accept`, `transfer.reject` | Membership Secretary |
+| `member.read.own`, `transfer.read.own`, `transfer.initiate.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
+| `organization.assignment.read` / `.create` / `.revoke` | No role yet (pending database support) |
+
+`member.read.own` and `transfer.read.own` are added to the catalogue in §4 by
+this baseline to express self-scoped reads. Treasurer, Finance Approver,
+Ministry Leader, Communications Officer, and a `MEMBER` assignment grant
+nothing; an account holding only such an assignment may still use member
+self-service through its person link.
+
+Enforcement:
+
+- `OrganizationContextService` is the only component that turns assignments
+  and person links into permissions. It re-verifies the assignment and the
+  active organization/tenant inside the tenant-scoped transaction.
+- Privileged MFA (DEC-082) is enforced in that resolver, so it applies to every
+  organization-scoped route; a privileged assignment without MFA never falls
+  back to member self-service.
+- `OrganizationContextGuard` requires each route's `@RequirePermissions`
+  declaration (any one listed permission suffices). Undeclared routes are
+  denied, and a unit test fails if a guarded route lacks a declaration.
+- Services still apply record, state, and stage checks (for example the
+  transfer review stage requires `transfer.source.release`, `transfer.accept`,
+  or `transfer.reject` specifically).
+- Revocation takes effect on the next request because context is resolved per
+  request; no permission cache exists (AUTH-08).
+- RLS policies that name `MEMBERSHIP_SECRETARY` are defence in depth and must be
+  updated by migration whenever the matrix changes.
 
 # 18. Acceptance Criteria
 

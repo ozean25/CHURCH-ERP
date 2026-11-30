@@ -7,7 +7,7 @@ import {
 } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditService } from '../auth/audit.service';
-import { MemberAuthorizationService } from '../members/member-authorization.service';
+import { OrganizationContextService } from '../authorization/organization-context.service';
 import { PrismaService } from '../database/prisma.service';
 import { MembershipRequestsService } from './membership-requests.service';
 
@@ -198,7 +198,7 @@ describe.skipIf(!integrationTestsEnabled)(
       'enforces verified submission, requester ownership, secretary review, and transactional audit',
       async () => {
         const client = runtime!;
-        const authorization = new MemberAuthorizationService(client);
+        const authorization = new OrganizationContextService(client);
         const service = new MembershipRequestsService(
           client,
           new AuditService(client),
@@ -225,7 +225,7 @@ describe.skipIf(!integrationTestsEnabled)(
         ).rejects.toThrow('Membership request was not found.');
         await expect(
           service.verifyRequest(
-            await authorization.resolveReadContext(
+            await authorization.resolve(
               requesterId,
               organizationId,
             ),
@@ -240,7 +240,7 @@ describe.skipIf(!integrationTestsEnabled)(
           status: MembershipStatus.PENDING_VERIFICATION,
         });
 
-        const reviewerContext = await authorization.resolveReadContext(
+        const reviewerContext = await authorization.resolve(
           reviewerId,
           organizationId,
         );

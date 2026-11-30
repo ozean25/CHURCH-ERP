@@ -6,7 +6,11 @@ import {
 import { MembershipStatus, OrganizationRole, Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
-import { MemberReadContext } from './member-authorization.service';
+import { OrganizationContext } from '../authorization/organization-context';
+import {
+  MEMBER_SELF_PERMISSIONS,
+  permissionsForRole,
+} from '../authorization/permissions';
 import { MembersService } from './members.service';
 
 const userAccountId = '11111111-1111-4111-8111-111111111111';
@@ -15,12 +19,13 @@ const tenantId = '33333333-3333-4333-8333-333333333333';
 const personId = '44444444-4444-4444-8444-444444444444';
 const memberId = '55555555-5555-4555-8555-555555555555';
 
-const staffContext: MemberReadContext = {
+const staffContext: OrganizationContext = {
   userAccountId,
   tenantId,
   organizationId,
   role: OrganizationRole.MEMBERSHIP_SECRETARY,
   personId: null,
+  permissions: permissionsForRole(OrganizationRole.MEMBERSHIP_SECRETARY),
 };
 
 function createHarness() {
@@ -163,10 +168,11 @@ describe('MembersService', () => {
 
   it('restricts a member list to the linked person only', async () => {
     const { service, transaction } = createHarness();
-    const selfContext: MemberReadContext = {
+    const selfContext: OrganizationContext = {
       ...staffContext,
       role: OrganizationRole.MEMBER,
       personId,
+      permissions: [...MEMBER_SELF_PERMISSIONS],
     };
     transaction.accountPersonLink.findFirst.mockResolvedValue({ personId });
     transaction.organization.findFirst.mockResolvedValue({
@@ -202,7 +208,12 @@ describe('MembersService', () => {
 
     await expect(
       service.getMember(
-        { ...staffContext, role: OrganizationRole.MEMBER, personId },
+        {
+          ...staffContext,
+          role: OrganizationRole.MEMBER,
+          personId,
+          permissions: [...MEMBER_SELF_PERMISSIONS],
+        },
         memberId,
       ),
     ).rejects.toThrow(NotFoundException);

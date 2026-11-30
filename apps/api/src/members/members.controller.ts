@@ -10,13 +10,16 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
-import { MemberAccessGuard } from './member-access.guard';
-import { MemberReadRequest } from './member-read-context';
+import { OrganizationContextRequest } from '../authorization/organization-context';
+import { OrganizationContextGuard } from '../authorization/organization-context.guard';
+import { PERMISSION } from '../authorization/permissions';
+import { RequirePermissions } from '../authorization/require-permissions.decorator';
 import { ListMembersQueryDto } from './members.dto';
 import { MembersService } from './members.service';
 
 @Controller('members')
-@UseGuards(SessionAuthGuard, MemberAccessGuard)
+@UseGuards(SessionAuthGuard, OrganizationContextGuard)
+@RequirePermissions(PERMISSION.MEMBER_READ, PERMISSION.MEMBER_READ_OWN)
 @UsePipes(
   new ValidationPipe({
     transform: true,
@@ -29,17 +32,17 @@ export class MembersController {
 
   @Get()
   listMembers(
-    @Req() request: MemberReadRequest,
+    @Req() request: OrganizationContextRequest,
     @Query() query: ListMembersQueryDto,
   ) {
-    return this.members.listMembers(request.memberReadContext!, query);
+    return this.members.listMembers(request.organizationContext!, query);
   }
 
   @Get(':memberId')
   getMember(
-    @Req() request: MemberReadRequest,
+    @Req() request: OrganizationContextRequest,
     @Param('memberId', new ParseUUIDPipe({ version: '4' })) memberId: string,
   ) {
-    return this.members.getMember(request.memberReadContext!, memberId);
+    return this.members.getMember(request.organizationContext!, memberId);
   }
 }

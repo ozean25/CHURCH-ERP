@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import {
   MembershipStatus,
-  OrganizationRole,
   OrganizationStatus,
   Prisma,
   TenantStatus,
@@ -19,7 +18,14 @@ import {
   MembershipAuditEvent,
 } from '../auth/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { MemberReadContext } from '../members/member-authorization.service';
+import {
+  hasPermission,
+  OrganizationContext,
+} from '../authorization/organization-context';
+import {
+  Permission,
+  PERMISSION,
+} from '../authorization/permissions';
 import {
   CreateMembershipRequestDto,
   DEFAULT_REQUEST_PAGE_SIZE,
@@ -378,7 +384,7 @@ export class MembershipRequestsService {
   }
 
   async listRequests(
-    context: MemberReadContext,
+    context: OrganizationContext,
     query: ListMembershipRequestsQueryDto,
   ) {
     const { page, pageSize } = this.getPage(query.page, query.pageSize);
@@ -387,7 +393,11 @@ export class MembershipRequestsService {
       context.organizationId,
       context.userAccountId,
       async (transaction) => {
-        await this.assertReviewer(transaction, context);
+        await this.assertReviewer(
+          transaction,
+          context,
+          PERMISSION.MEMBERSHIP_REQUEST_READ,
+        );
         const statuses = query.status
           ? [query.status]
           : [...REVIEWABLE_REQUEST_STATUSES];
@@ -434,13 +444,17 @@ export class MembershipRequestsService {
     );
   }
 
-  async getRequest(context: MemberReadContext, requestId: string) {
+  async getRequest(context: OrganizationContext, requestId: string) {
     return this.prisma.withTenantOrganizationAndUserAccount(
       context.tenantId,
       context.organizationId,
       context.userAccountId,
       async (transaction) => {
-        await this.assertReviewer(transaction, context);
+        await this.assertReviewer(
+          transaction,
+          context,
+          PERMISSION.MEMBERSHIP_REQUEST_READ,
+        );
         const record = await transaction.membership.findFirst({
           where: {
             id: requestId,
@@ -535,43 +549,47 @@ export class MembershipRequestsService {
     });
   }
 
-  async verifyRequest(context: MemberReadContext, requestId: string) {
+  async verifyRequest(context: OrganizationContext, requestId: string) {
     return this.transitionRequest(
       context,
       requestId,
       MembershipStatus.PENDING_VERIFICATION,
       MembershipStatus.PENDING_APPROVAL,
       MEMBERSHIP_AUDIT_EVENT.REQUEST_VERIFIED,
+      PERMISSION.MEMBERSHIP_REQUEST_VERIFY,
     );
   }
 
-  async approveRequest(context: MemberReadContext, requestId: string) {
+  async approveRequest(context: OrganizationContext, requestId: string) {
     return this.transitionRequest(
       context,
       requestId,
       MembershipStatus.PENDING_APPROVAL,
       MembershipStatus.ACTIVE,
       MEMBERSHIP_AUDIT_EVENT.REQUEST_APPROVED,
+      PERMISSION.MEMBERSHIP_REQUEST_APPROVE,
       true,
     );
   }
 
-  async rejectRequest(context: MemberReadContext, requestId: string) {
+  async rejectRequest(context: OrganizationContext, requestId: string) {
     return this.transitionRequest(
       context,
       requestId,
       MembershipStatus.PENDING_APPROVAL,
       MembershipStatus.REJECTED,
       MEMBERSHIP_AUDIT_EVENT.REQUEST_REJECTED,
+      PERMISSION.MEMBERSHIP_REQUEST_REJECT,
     );
   }
 
   private async transitionRequest(
-    context: MemberReadContext,
+    context: OrganizationContext,
     requestId: string,
     expectedStatus: MembershipStatus,
     nextStatus: MembershipStatus,
     eventType: MembershipAuditEvent,
+    permission: Permission,
     activate = false,
   ) {
     return this.prisma.withTenantOrganizationAndUserAccount(
@@ -579,7 +597,7 @@ export class MembershipRequestsService {
       context.organizationId,
       context.userAccountId,
       async (transaction) => {
-        await this.assertReviewer(transaction, context);
+        await this.assertReviewer(transaction, context, permission);
         let record = await transaction.membership.findFirst({
           where: {
             id: requestId,
@@ -720,9 +738,10 @@ export class MembershipRequestsService {
 
   private async assertReviewer(
     transaction: Prisma.TransactionClient,
-    context: MemberReadContext,
+    context: OrganizationContext,
+    permission: Permission,
   ): Promise<void> {
-    if (context.role !== OrganizationRole.MEMBERSHIP_SECRETARY) {
+    if (!hasPermission(context, permission)) {
       throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
     }
 
@@ -741,7 +760,7 @@ export class MembershipRequestsService {
           userAccountId: context.userAccountId,
           tenantId: context.tenantId,
           organizationId: context.organizationId,
-          role: OrganizationRole.MEMBERSHIP_SECRETARY,
+          role: context.role,
           revokedAt: null,
         },
         select: { id: true },
