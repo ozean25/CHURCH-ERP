@@ -6,6 +6,8 @@ export type AccountSession = {
   mfaEnabled: boolean;
   idleExpiresAt: string;
   absoluteExpiresAt: string;
+  /** Session-bound token for the X-CSRF-Token header of account changes. */
+  csrfToken: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,7 +50,8 @@ export async function getAccountSession(
     typeof value.account.emailVerified !== "boolean" ||
     typeof value.account.mfaEnabled !== "boolean" ||
     !isValidDate(value.idleExpiresAt) ||
-    !isValidDate(value.absoluteExpiresAt)
+    !isValidDate(value.absoluteExpiresAt) ||
+    typeof value.csrfToken !== "string"
   ) {
     throw new Error("The account session response was invalid.");
   }
@@ -59,7 +62,62 @@ export async function getAccountSession(
     mfaEnabled: value.account.mfaEnabled,
     idleExpiresAt: value.idleExpiresAt,
     absoluteExpiresAt: value.absoluteExpiresAt,
+    csrfToken: value.csrfToken,
   };
+}
+
+async function postAccount(path: string, csrfToken: string, body?: unknown): Promise<unknown> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/${path}`, {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: {
+      "X-CSRF-Token": csrfToken,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (!response.ok) throw new AccountSessionApiError(response.status);
+  return response.status === 204 ? null : response.json();
+}
+
+export async function signOut(csrfToken: string): Promise<void> {
+  await postAccount("logout", csrfToken);
+}
+
+export async function requestEmailChange(
+  csrfToken: string,
+  newEmail: string,
+  currentPassword: string,
+): Promise<void> {
+  await postAccount("email-change/request", csrfToken, { newEmail, currentPassword });
+}
+
+export async function startMfaEnrollment(
+  csrfToken: string,
+  currentPassword: string,
+): Promise<{ secret: string; provisioningUri: string }> {
+  const value = await postAccount("mfa/enrollment/start", csrfToken, { currentPassword });
+  if (!isRecord(value) || typeof value.secret !== "string" || typeof value.provisioningUri !== "string") {
+    throw new Error("The MFA setup response was invalid.");
+  }
+  return { secret: value.secret, provisioningUri: value.provisioningUri };
+}
+
+export async function completeMfaEnrollment(
+  csrfToken: string,
+  code: string,
+): Promise<string[]> {
+  const value = await postAccount("mfa/enrollment/complete", csrfToken, { code });
+  if (!isRecord(value) || !Array.isArray(value.recoveryCodes) || !value.recoveryCodes.every((item) => typeof item === "string")) {
+    throw new Error("The MFA setup response was invalid.");
+  }
+  return value.recoveryCodes as string[];
+}
+
+/** The status of a failed account request, or 0 for a network/parse failure. */
+export function accountErrorStatus(error: unknown): number {
+  return error instanceof AccountSessionApiError ? error.status : 0;
 }
 
 export function accountSessionError(error: unknown): string {

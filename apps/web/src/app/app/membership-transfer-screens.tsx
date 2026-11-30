@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
@@ -175,7 +176,7 @@ export function MembershipTransfersScreen() {
           <strong>Could not load transfers</strong>
           <span>{error}</span>
           {error.startsWith("Your sign-in has ended") ? (
-            <Link href="/login">Sign in</Link>
+            <SignInAgainLink />
           ) : (
             <button
               className="workspace-select-button"

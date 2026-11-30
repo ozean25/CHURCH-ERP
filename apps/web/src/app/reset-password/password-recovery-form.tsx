@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PasswordInput } from "@/components/password-input";
 import { FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Brand } from "@/components/brand";
@@ -119,27 +120,25 @@ export function PasswordRecoveryForm() {
                 onSubmit={submitReset}
               >
                 <label htmlFor="recovery-password">New password</label>
-                <input
+                <PasswordInput
                   autoComplete="new-password"
                   id="recovery-password"
                   maxLength={256}
                   minLength={15}
                   onChange={(event) => setPassword(event.target.value)}
                   required
-                  type="password"
                   value={password}
                 />
                 <label htmlFor="recovery-password-confirmation">
                   Confirm new password
                 </label>
-                <input
+                <PasswordInput
                   autoComplete="new-password"
                   id="recovery-password-confirmation"
                   maxLength={256}
                   minLength={15}
                   onChange={(event) => setConfirmation(event.target.value)}
                   required
-                  type="password"
                   value={confirmation}
                 />
                 <button

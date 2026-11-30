@@ -1,5 +1,6 @@
 "use client";
 
+import { SignInAgainLink } from "./sign-in-again-link";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -96,9 +97,7 @@ export function MemberRecordScreen({ memberId }: { memberId: string }) {
           <h1>Member profile unavailable</h1>
           <p>{error}</p>
           {error.startsWith("Your sign-in has ended") ? (
-            <Link className="workspace-primary-button" href="/login">
-              Sign in
-            </Link>
+            <SignInAgainLink className="workspace-primary-button" />
           ) : (
             <button
               className="workspace-select-button"

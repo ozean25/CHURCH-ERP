@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PasswordInput } from "@/components/password-input";
 import { FormEvent, useState } from "react";
 
 const API_BASE_URL =
@@ -107,7 +108,7 @@ export function RegistrationRequestForm() {
         >
           <label htmlFor="registration-email">Email address</label>
           <input
-            autoComplete="email"
+            autoComplete="username"
             disabled={isSubmitting}
             id="registration-email"
             maxLength={254}
@@ -119,7 +120,7 @@ export function RegistrationRequestForm() {
             value={email}
           />
           <label htmlFor="registration-password">Password</label>
-          <input
+          <PasswordInput
             autoComplete="new-password"
             disabled={isSubmitting}
             id="registration-password"
@@ -128,13 +129,12 @@ export function RegistrationRequestForm() {
             name="password"
             onChange={(event) => setPassword(event.target.value)}
             required
-            type="password"
             value={password}
           />
           <label htmlFor="registration-password-confirmation">
             Confirm password
           </label>
-          <input
+          <PasswordInput
             autoComplete="new-password"
             disabled={isSubmitting}
             id="registration-password-confirmation"
@@ -142,7 +142,6 @@ export function RegistrationRequestForm() {
             minLength={15}
             onChange={(event) => setPasswordConfirmation(event.target.value)}
             required
-            type="password"
             value={passwordConfirmation}
           />
           <p className="login-help">
