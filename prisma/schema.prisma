@@ -53,6 +53,7 @@ enum MembershipHistoryEvent {
   CREATED
   STATUS_CHANGED
   CORRECTED
+  MERGED
 }
 
 enum MembershipStatus {
@@ -64,6 +65,7 @@ enum MembershipStatus {
   INACTIVE
   TERMINATED
   REJECTED
+  MERGED
 }
 
 enum MembershipTransferStatus {
@@ -748,4 +750,46 @@ model EmailOutbox {
   sentAt             DateTime?     @map("sent_at") @db.Timestamptz(6)
 
   @@map("email_outbox")
+}
+
+/// Duplicate review (DEC-120 to DEC-123). Pairs of current memberships of
+/// different people in one organization unit whose names match. Written only
+/// through the app_duplicate_* functions; foreign keys to memberships and
+/// accounts live in migration 20261201171000_duplicate_review.
+enum DuplicateReviewStatus {
+  OPEN
+  MERGE_PROPOSED
+  MERGED
+  NOT_DUPLICATE
+  CLOSED
+}
+
+enum DuplicateReviewSource {
+  ENTRY
+  REQUEST
+  SCAN
+}
+
+model DuplicateReview {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId            String                @map("tenant_id") @db.Uuid
+  organizationId      String                @map("organization_id") @db.Uuid
+  membershipAId       String                @map("membership_a_id") @db.Uuid
+  membershipBId       String                @map("membership_b_id") @db.Uuid
+  status              DuplicateReviewStatus @default(OPEN)
+  source              DuplicateReviewSource
+  flaggedByAccountId  String?               @map("flagged_by_account_id") @db.Uuid
+  flaggedAt           DateTime              @default(now()) @map("flagged_at") @db.Timestamptz(6)
+  keepMembershipId    String?               @map("keep_membership_id") @db.Uuid
+  proposedByAccountId String?               @map("proposed_by_account_id") @db.Uuid
+  proposedAt          DateTime?             @map("proposed_at") @db.Timestamptz(6)
+  proposalReason      String?               @map("proposal_reason")
+  decidedByAccountId  String?               @map("decided_by_account_id") @db.Uuid
+  decidedAt           DateTime?             @map("decided_at") @db.Timestamptz(6)
+  decisionReason      String?               @map("decision_reason")
+  closedAt            DateTime?             @map("closed_at") @db.Timestamptz(6)
+
+  @@index([tenantId, organizationId, status, flaggedAt], map: "duplicate_reviews_queue_idx")
+  @@index([membershipBId], map: "duplicate_reviews_membership_b_idx")
+  @@map("duplicate_reviews")
 }

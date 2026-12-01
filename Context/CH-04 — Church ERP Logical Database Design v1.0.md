@@ -1158,6 +1158,45 @@ Communications (migration `20261201150000_communications`; DEC-116–DEC-119):
   sent, error)` records `SENT`, or the bounded error and `FAILED` after the
   fifth attempt.
 
+Duplicate review (migrations `20261201170000_membership_merged_status` and
+`20261201171000_duplicate_review`; DEC-120–DEC-123):
+
+- Membership status `MERGED` (final, like `TRANSFERRED`; merged records are
+  closed to corrections) and history event `MERGED` on the record kept.
+- `app_person_names_match()` compares given, middle and family names through
+  `app_name_key()` (lower case, common accents removed, spaces, hyphens,
+  apostrophes and full stops collapsed): given and family equal in either
+  order, middle names missing, equal or an initial of each other.
+- `duplicate_reviews` pairs two current memberships (pending, active or
+  inactive) of different people in one organization unit, stored in id order,
+  with status `OPEN`, `MERGE_PROPOSED`, `MERGED`, `NOT_DUPLICATE` or
+  `CLOSED` and a check that each status carries exactly its facts. One live
+  review per pair: `NOT_DUPLICATE` blocks re-flagging for good, `CLOSED` does
+  not. Secretaries, Administrators and Auditors of the unit read them; the
+  application cannot write them.
+- Definer functions, each requiring the organization context and (except
+  flagging a member's own request) a Membership Secretary of the unit:
+  `app_duplicate_flag(membership, ENTRY|REQUEST)`, `app_duplicate_scan()`,
+  `app_duplicate_matches(given, middle, family)` (the warning before adding),
+  `app_duplicate_not_same(review, reason)`,
+  `app_duplicate_propose_merge(review, keep, reason)`,
+  `app_duplicate_decline_merge(review)` and `app_duplicate_merge(review)`.
+  Flagging is serialized per unit. They act through the `app.duplicate_action`
+  flag, set only for the call and cleared on every exit.
+- A merge needs a Secretary other than the proposer, locks both memberships
+  and checks again that both are current, that neither has an open transfer,
+  that the two people do not both have sign-in accounts, that a pending
+  record is not kept over an approved one, and that no sign-in link would
+  leave a person with a current membership in another unit. It then moves
+  attendance marks (not for gatherings where the kept record was marked) and
+  current places in current ministries (when the kept record is active or
+  inactive), sets the other membership to `MERGED` (its remaining places end
+  through the existing trigger), moves its membership number if the kept
+  record has none and its account link, writes history on both records and
+  returns what moved.
+- A membership leaving the current statuses any other way closes its open or
+  proposed reviews (trigger).
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules

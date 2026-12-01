@@ -311,6 +311,8 @@ export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promis
     const tenantIds = [fixture.tenantId, fixture.otherTenantId];
     // Ministries and attendance reference memberships; history references
     // memberships, which reference people.
+    // Duplicate reviews reference memberships (DEC-120).
+    await transaction.duplicateReview.deleteMany({ where: { tenantId: { in: tenantIds } } });
     // Communications rows created by every journey (DEC-116 to DEC-119).
     await transaction.emailOutbox.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.notification.deleteMany({ where: { tenantId: { in: tenantIds } } });
