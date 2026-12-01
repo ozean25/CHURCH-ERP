@@ -173,8 +173,8 @@ describe.skipIf(!enabled)('ministries API service (PostgreSQL)', () => {
   }, 60_000);
 
   it('resolves a Ministry Leader and a Communications Officer into the ministries area, and a member into their own view', () => {
-    expect(ctx.ministryLeader.permissions).toEqual(['ministry.read']);
-    expect(ctx.communications.permissions).toEqual(['ministry.read']);
+    expect(ctx.ministryLeader.permissions).toEqual(['ministry.read', 'event.read']);
+    expect(ctx.communications.permissions).toEqual(['ministry.read', 'event.read']);
     expect(ctx.member.role).toBe(R.MEMBER);
     expect(ctx.member.permissions).toContain('ministry.read.own');
   });

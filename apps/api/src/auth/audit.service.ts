@@ -64,6 +64,14 @@ export const MINISTRY_AUDIT_EVENT = {
   PARTICIPANT_REMOVED: 'ministry.participant.removed',
 } as const;
 
+/** Event (calendar) audit events (DEC-109). */
+export const EVENT_AUDIT_EVENT = {
+  CREATED: 'event.created',
+  UPDATED: 'event.updated',
+  PUBLISHED: 'event.published',
+  CANCELLED: 'event.cancelled',
+} as const;
+
 export const ORGANIZATION_ASSIGNMENT_AUDIT_EVENT = {
   CREATED: 'organization.assignment.created',
   REVOKED: 'organization.assignment.revoked',
@@ -81,6 +89,8 @@ export type AttendanceAuditEvent =
   (typeof ATTENDANCE_AUDIT_EVENT)[keyof typeof ATTENDANCE_AUDIT_EVENT];
 export type MinistryAuditEvent =
   (typeof MINISTRY_AUDIT_EVENT)[keyof typeof MINISTRY_AUDIT_EVENT];
+export type EventAuditEvent =
+  (typeof EVENT_AUDIT_EVENT)[keyof typeof EVENT_AUDIT_EVENT];
 export type OrganizationAssignmentAuditEvent =
   (typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT)[keyof typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT];
 
@@ -92,7 +102,8 @@ export type AuditEventInput = {
     | OrganizationAssignmentAuditEvent
     | MemberRecordAuditEvent
     | AttendanceAuditEvent
-    | MinistryAuditEvent;
+    | MinistryAuditEvent
+    | EventAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;

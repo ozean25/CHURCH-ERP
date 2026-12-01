@@ -7,6 +7,7 @@ import { CsrfGuard } from '../auth/csrf.guard';
 import { OrganizationContextGuard } from '../authorization/organization-context.guard';
 import { REQUIRED_PERMISSIONS_KEY } from '../authorization/require-permissions.decorator';
 import { DashboardController } from '../dashboard/dashboard.controller';
+import { EventsController } from '../events/events.controller';
 import { MembersController } from '../members/members.controller';
 import { MembershipRequestsController } from '../membership-requests/membership-requests.controller';
 import { MembershipTransfersController } from '../membership-transfers/membership-transfers.controller';
@@ -24,6 +25,7 @@ const SESSION_CONTROLLERS: Type[] = [
   MembershipTransfersController,
   DashboardController,
   MinistriesController,
+  EventsController,
 ];
 
 const SAFE_METHODS = new Set<RequestMethod>([
