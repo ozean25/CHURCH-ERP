@@ -1048,6 +1048,38 @@ Attendance (migration `20261130190000_attendance`; DEC-091–DEC-094):
   Administrator cannot see records) are still counted. Changes to one session
   are serialized with a transaction-scoped advisory lock.
 
+Ministries (migration `20261201120000_ministries`; DEC-102–DEC-104):
+
+- `ministries` belong to one organization; one current ministry per name
+  (case-insensitive, partial unique index on non-archived rows). Ministries are
+  archived (`archived_at`, `archived_by_account_id`), never deleted, and an
+  archived ministry cannot be edited or given leaders or participants.
+- `ministry_leaders` name accounts that hold a current assignment in the
+  organization (checked on insert); `ministry_participants` hold active or
+  inactive memberships of the same organization (composite foreign key and an
+  insert check). Both are ended with `removed_at`, never deleted; one current
+  row per ministry and account or membership (partial unique indexes). A
+  participant row records how it ended: `REMOVED` by a named person, or
+  `MEMBERSHIP_ENDED`.
+- Ministries are readable by Administrators, Pastors, Secretaries and Auditors,
+  and otherwise only by the ministry's own leaders and current participants.
+  Leaders are readable by the same four roles and co-leaders. Participant rows
+  are readable only by Pastors, Secretaries, the ministry's own leaders and the
+  participant themself (through their account-person link);
+  `ministry_participant_count()` gives Administrators, Auditors and the other
+  readers the count without names (DEC-103).
+- Administrators and Pastors create, rename and archive ministries and name or
+  remove leaders; Pastors, Secretaries and the ministry's own leaders add and
+  remove participants (DEC-104). Every write needs the `app.ministry_action`
+  purpose flag and records the caller as the actor; column grants limit
+  updates to names, descriptions, archiving and removal fields.
+- Leadership lapses when the leader's organization assignment is revoked
+  (`app_current_account_leads_ministry()` requires a current assignment).
+- When a membership leaves `ACTIVE`/`INACTIVE`, a definer trigger ends its
+  current participations as `MEMBERSHIP_ENDED`. A per-membership advisory lock,
+  taken by that trigger and by the participant insert check, keeps a status
+  change and a new participation from interleaving.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
