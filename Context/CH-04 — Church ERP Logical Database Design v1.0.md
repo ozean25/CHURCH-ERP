@@ -1107,6 +1107,28 @@ Events (migration `20261201130000_events`; DEC-108–DEC-111):
   so an event cannot be taken over or moved out of the ministry), behind the
   `app.event_action` purpose flag; inserts are drafts created by the caller.
 
+Organization management (migration `20261201140000_organization_management`;
+DEC-112–DEC-115):
+
+- The application role reads tenants and organizations of its tenant but can
+  no longer insert, update or delete them (an earlier `FOR ALL` policy and
+  table grant allowed it). Tenants and organizations are created, activated,
+  suspended and closed only by operator tooling or `app_create_organization_unit()`.
+- Profile: `contact_email`, `contact_phone`, `address` (format checks), with
+  `name` and `timezone`. Only these columns are granted for update, only on
+  the selected organization, only by its MFA-enrolled Organization
+  Administrator with the `app.organization_action` flag. A trigger accepts only
+  time zones PostgreSQL knows and keeps `updated_at` current.
+- `organization_relationships` record a parent church and a child unit
+  (`OPERATES_BRANCH`, `CONTAINS_CONGREGATION`) with creator and an optional
+  end; a unit has at most one current parent. Rows are readable from either
+  side by anyone who belongs there and grant no other access (DEC-114).
+- `app_create_organization_unit(name, type, time zone)` (definer) lets an
+  MFA-enrolled Administrator of the selected, active church create a branch or
+  congregation in the same tenant, with its relationship and the caller as its
+  first Organization Administrator, in one transaction; names are unique
+  (case-insensitive) within the tenant, serialized per tenant.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
