@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { RequestCorrelationMiddleware } from './common/request-correlation.middleware';
 import { DatabaseModule } from './database/database.module';
+import { EventsModule } from './events/events.module';
 import { HealthController } from './health/health.controller';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { MembersModule } from './members/members.module';
@@ -26,6 +27,7 @@ import { TenantModule } from './tenant/tenant.module';
     AttendanceModule,
     AuthModule,
     DashboardModule,
+    EventsModule,
     MembersModule,
     MinistriesModule,
     MembershipRequestsModule,

@@ -596,13 +596,15 @@ It lists only permissions that guard implemented operations:
 | `ministry.manage` | Organization Administrator, Pastor/Church Leader (DEC-104) |
 | `ministry.participant.read`, `ministry.participant.manage` | Pastor/Church Leader, Membership Secretary; plus, for one ministry, that ministry's own leaders whatever their role (checked per ministry by the service and by RLS) (DEC-103, DEC-104) |
 | `transfer.read`, `transfer.initiate.on_behalf`, `transfer.source.release`, `transfer.accept`, `transfer.reject` | Membership Secretary |
-| `member.read.own`, `transfer.read.own`, `transfer.initiate.own`, `ministry.read.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
+| `event.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor, Ministry Leader, Communications Officer: opens the events area; RLS shows every event (drafts included) to Administrators, Pastors, Secretaries, Communications Officers and Auditors, and otherwise what was published for the church or the caller's ministries plus their own ministries' events for leaders (DEC-108, DEC-110) |
+| `event.manage` | Organization Administrator, Pastor/Church Leader: every event; plus, for one ministry's events, that ministry's own leaders (checked per event by the service and by RLS on the old and new row) (DEC-108) |
+| `member.read.own`, `transfer.read.own`, `transfer.initiate.own`, `ministry.read.own`, `event.read.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
 | `organization.assignment.read` / `.create` / `.revoke` | Organization Administrator (MFA required; also enforced by RLS, CH-04 §8.3) |
 
 `member.read.own` and `transfer.read.own` are added to the catalogue in §4 by
 this baseline to express self-scoped reads. Treasurer, Finance Approver and a
 `MEMBER` assignment grant nothing (Ministry Leader and Communications Officer
-grant only `ministry.read`, so they can lead ministries, DEC-102); an account holding only such an assignment may still use member
+grant only `ministry.read` and `event.read`, so they can lead ministries and plan their events, DEC-102, DEC-108). The §4.5 catalogue entries `event.create`, `event.update` and `event.cancel` are implemented together as `event.manage`; an account holding only such an assignment may still use member
 self-service through its person link.
 
 Enforcement:

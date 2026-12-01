@@ -32,6 +32,10 @@ export const PERMISSION = {
   MINISTRY_PARTICIPANT_READ: 'ministry.participant.read',
   MINISTRY_PARTICIPANT_MANAGE: 'ministry.participant.manage',
 
+  EVENT_READ: 'event.read',
+  EVENT_READ_OWN: 'event.read.own',
+  EVENT_MANAGE: 'event.manage',
+
   MEMBERSHIP_REQUEST_READ: 'membership.request.read',
   MEMBERSHIP_REQUEST_VERIFY: 'membership.request.verify',
   MEMBERSHIP_REQUEST_APPROVE: 'membership.request.approve',
@@ -80,6 +84,15 @@ const MINISTRY_PARTICIPANTS: readonly Permission[] = [
 ];
 
 /**
+ * Events (DEC-108 to DEC-111). `event.read` opens the events area; the
+ * database decides which events a caller sees (every event for the
+ * organization-wide readers; otherwise what was published for the church or
+ * their ministries, plus their own ministries' events for leaders).
+ * `event.manage` covers every event; a ministry's own leaders manage that
+ * ministry's events through a per-event check in EventsService.
+ */
+
+/**
  * Role-to-permission matrix for organization assignments (CH-05 §5).
  *
  * This is the single source of truth for what an assignment grants. Database
@@ -113,6 +126,8 @@ export const ROLE_PERMISSIONS: Readonly<
     ...ATTENDANCE_TOTALS_RECORDER,
     PERMISSION.MINISTRY_READ,
     PERMISSION.MINISTRY_MANAGE,
+    PERMISSION.EVENT_READ,
+    PERMISSION.EVENT_MANAGE,
   ],
   [OrganizationRole.PASTOR_CHURCH_LEADER]: [
     ...STAFF_MEMBER_READ,
@@ -120,6 +135,8 @@ export const ROLE_PERMISSIONS: Readonly<
     PERMISSION.MINISTRY_READ,
     PERMISSION.MINISTRY_MANAGE,
     ...MINISTRY_PARTICIPANTS,
+    PERMISSION.EVENT_READ,
+    PERMISSION.EVENT_MANAGE,
   ],
   [OrganizationRole.MEMBERSHIP_SECRETARY]: [
     PERMISSION.MEMBER_READ,
@@ -140,15 +157,17 @@ export const ROLE_PERMISSIONS: Readonly<
     PERMISSION.TRANSFER_REJECT,
     PERMISSION.MINISTRY_READ,
     ...MINISTRY_PARTICIPANTS,
+    PERMISSION.EVENT_READ,
   ],
   [OrganizationRole.TREASURER]: [],
   [OrganizationRole.FINANCE_APPROVER]: [],
-  [OrganizationRole.MINISTRY_LEADER]: [PERMISSION.MINISTRY_READ],
-  [OrganizationRole.COMMUNICATIONS_OFFICER]: [PERMISSION.MINISTRY_READ],
+  [OrganizationRole.MINISTRY_LEADER]: [PERMISSION.MINISTRY_READ, PERMISSION.EVENT_READ],
+  [OrganizationRole.COMMUNICATIONS_OFFICER]: [PERMISSION.MINISTRY_READ, PERMISSION.EVENT_READ],
   [OrganizationRole.READ_ONLY_AUDITOR]: [
     ...STAFF_MEMBER_READ,
     PERMISSION.ATTENDANCE_SUMMARY_READ,
     PERMISSION.MINISTRY_READ,
+    PERMISSION.EVENT_READ,
   ],
   [OrganizationRole.MEMBER]: [],
 };
@@ -175,6 +194,7 @@ export const MEMBER_SELF_PERMISSIONS: readonly Permission[] = [
   PERMISSION.TRANSFER_READ_OWN,
   PERMISSION.TRANSFER_INITIATE_OWN,
   PERMISSION.MINISTRY_READ_OWN,
+  PERMISSION.EVENT_READ_OWN,
 ];
 
 /**
