@@ -34,7 +34,13 @@ export type E2EFixture = {
     ministryLeader: { id: string; email: string };
     /** A member signing in through their person link (no assignment). */
     ministryMember: { id: string; email: string };
+    /** Events journey (DEC-108 to DEC-111): leads the seeded Youth ministry. */
+    eventsLeader: { id: string; email: string };
+    /** A member taking part in Youth (Esther). */
+    eventsMember: { id: string; email: string };
   };
+  /** Seeded for the events journey: led by eventsLeader, Esther takes part. */
+  youthMinistry: { id: string; name: string };
   /** Seeded memberships: one that can be marked present, one that cannot. */
   members: {
     active: { id: string; displayName: string };
@@ -42,6 +48,7 @@ export type E2EFixture = {
     /** Ministries journey: Ruth is the signed-in member; Amos is inactive. */
     ruth: { id: string; displayName: string };
     amos: { id: string; displayName: string };
+    esther: { id: string; displayName: string };
   };
 };
 
@@ -124,12 +131,16 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
       ministrySecretary: account("ministry-secretary"),
       ministryLeader: account("ministry-leader"),
       ministryMember: account("ministry-member"),
+      eventsLeader: account("events-leader"),
+      eventsMember: account("events-member"),
     },
+    youthMinistry: { id: randomUUID(), name: `Youth ${runId}` },
     members: {
       active: { id: randomUUID(), displayName: "Grace Mwale" },
       terminated: { id: randomUUID(), displayName: "Grace Phiri" },
       ruth: { id: randomUUID(), displayName: "Ruth Tembo" },
       amos: { id: randomUUID(), displayName: "Amos Tembo" },
+      esther: { id: randomUUID(), displayName: "Esther Lungu" },
     },
   };
   const mfaKey = process.env.E2E_MFA_ENCRYPTION_KEY;
@@ -220,6 +231,7 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
           [fixture.accounts.ministryAdmin.id, "ORGANIZATION_ADMINISTRATOR"],
           [fixture.accounts.ministrySecretary.id, "MEMBERSHIP_SECRETARY"],
           [fixture.accounts.ministryLeader.id, "MINISTRY_LEADER"],
+          [fixture.accounts.eventsLeader.id, "MINISTRY_LEADER"],
         ] as const).map(([userAccountId, role]) => ({
           userAccountId,
           organizationId: fixture.organizationId,
@@ -233,6 +245,7 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
       ["terminated", "TERMINATED"],
       ["ruth", "ACTIVE"],
       ["amos", "INACTIVE"],
+      ["esther", "ACTIVE"],
     ] as const) {
       const member = fixture.members[key];
       const personId = randomUUID();
@@ -253,12 +266,22 @@ export async function seed(client: PrismaClient): Promise<E2EFixture> {
           },
         ],
       });
-      if (key === "ruth") {
+      if (key === "ruth" || key === "esther") {
+        const userAccountId = key === "ruth" ? fixture.accounts.ministryMember.id : fixture.accounts.eventsMember.id;
         await transaction.accountPersonLink.createMany({
-          data: [{ userAccountId: fixture.accounts.ministryMember.id, personId, tenantId: fixture.tenantId }],
+          data: [{ userAccountId, personId, tenantId: fixture.tenantId }],
         });
       }
     }
+    await transaction.ministry.createMany({
+      data: [{ id: fixture.youthMinistry.id, tenantId: fixture.tenantId, organizationId: fixture.organizationId, name: fixture.youthMinistry.name }],
+    });
+    await transaction.ministryLeader.createMany({
+      data: [{ tenantId: fixture.tenantId, organizationId: fixture.organizationId, ministryId: fixture.youthMinistry.id, userAccountId: fixture.accounts.eventsLeader.id }],
+    });
+    await transaction.ministryParticipant.createMany({
+      data: [{ tenantId: fixture.tenantId, organizationId: fixture.organizationId, ministryId: fixture.youthMinistry.id, membershipId: fixture.members.esther.id }],
+    });
   });
   return fixture;
 }
@@ -287,6 +310,7 @@ export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promis
     const tenantIds = [fixture.tenantId, fixture.otherTenantId];
     // Ministries and attendance reference memberships; history references
     // memberships, which reference people.
+    await transaction.event.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.ministryParticipant.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.ministryLeader.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.ministry.deleteMany({ where: { tenantId: { in: tenantIds } } });
