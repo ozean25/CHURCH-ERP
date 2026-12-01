@@ -538,6 +538,7 @@ model Ministry {
   leaders             MinistryLeader[]
   participants        MinistryParticipant[]
   events              Event[]
+  announcements       Announcement[]
 
   @@unique([id, organizationId, tenantId], map: "ministries_id_org_tenant_key")
   @@index([tenantId, organizationId], map: "ministries_org_idx")
@@ -638,4 +639,111 @@ model OrganizationRelationship {
 
   @@index([tenantId, parentOrganizationId], map: "organization_relationships_parent_idx")
   @@map("organization_relationships")
+}
+
+// Communications (DEC-116 to DEC-119; migration 20261201150000_communications).
+// Row-level security, lifecycle triggers, duplicate-safe indexes and the
+// outbox worker functions live in the migration.
+enum AnnouncementAudience {
+  CHURCH
+  MINISTRY
+  STAFF
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  WITHDRAWN
+}
+
+model Announcement {
+  id                   String               @id @default(uuid()) @db.Uuid
+  tenantId             String               @map("tenant_id") @db.Uuid
+  organizationId       String               @map("organization_id") @db.Uuid
+  title                String
+  body                 String
+  audience             AnnouncementAudience @default(CHURCH)
+  ministryId           String?              @map("ministry_id") @db.Uuid
+  status               AnnouncementStatus   @default(DRAFT)
+  emailRequested       Boolean              @default(false) @map("email_requested")
+  createdByAccountId   String?              @map("created_by_account_id") @db.Uuid
+  publishedAt          DateTime?            @map("published_at") @db.Timestamptz(6)
+  publishedByAccountId String?              @map("published_by_account_id") @db.Uuid
+  withdrawnAt          DateTime?            @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawnByAccountId String?              @map("withdrawn_by_account_id") @db.Uuid
+  withdrawReason       String?              @map("withdraw_reason")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ministry             Ministry?            @relation(fields: [ministryId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "announcements_ministry_fkey")
+
+  @@index([tenantId, organizationId, publishedAt], map: "announcements_org_published_idx")
+  @@index([tenantId, ministryId], map: "announcements_ministry_idx")
+  @@map("announcements")
+}
+
+enum NotificationCategory {
+  ANNOUNCEMENT
+  EVENT
+  MEMBERSHIP
+  TRANSFER
+  WORK_QUEUE
+  ROLE
+  MINISTRY
+}
+
+model Notification {
+  id                 String               @id @default(uuid()) @db.Uuid
+  tenantId           String               @map("tenant_id") @db.Uuid
+  organizationId     String               @map("organization_id") @db.Uuid
+  recipientAccountId String               @map("recipient_account_id") @db.Uuid
+  category           NotificationCategory
+  title              String
+  body               String?
+  link               String?
+  dedupeKey          String               @map("dedupe_key")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt             DateTime?            @map("read_at") @db.Timestamptz(6)
+
+  @@unique([recipientAccountId, dedupeKey], map: "notifications_recipient_dedupe_key")
+  @@map("notifications")
+}
+
+model EmailPreference {
+  userAccountId      String   @id @map("user_account_id") @db.Uuid
+  announcementEmails Boolean  @default(true) @map("announcement_emails")
+  eventEmails        Boolean  @default(true) @map("event_emails")
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("email_preferences")
+}
+
+enum EmailCategory {
+  ANNOUNCEMENT
+  EVENT
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model EmailOutbox {
+  id                 String        @id @default(uuid()) @db.Uuid
+  tenantId           String        @map("tenant_id") @db.Uuid
+  organizationId     String        @map("organization_id") @db.Uuid
+  recipientAccountId String        @map("recipient_account_id") @db.Uuid
+  category           EmailCategory
+  subject            String
+  bodyText           String        @map("body_text")
+  idempotencyKey     String        @unique(map: "email_outbox_idempotency_key") @map("idempotency_key")
+  status             EmailStatus   @default(PENDING)
+  attempts           Int           @default(0)
+  nextAttemptAt      DateTime      @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lastError          String?       @map("last_error")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt             DateTime?     @map("sent_at") @db.Timestamptz(6)
+
+  @@map("email_outbox")
 }
