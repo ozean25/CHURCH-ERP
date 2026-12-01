@@ -94,7 +94,9 @@ export class AuditService {
     transaction?: Prisma.TransactionClient,
   ): Promise<void> {
     const writer = transaction ?? this.prisma;
-    await writer.auditEvent.create({
+    // createMany: a plain INSERT. The application may append audit events but
+    // not read them back (no SELECT, so no INSERT ... RETURNING).
+    await writer.auditEvent.createMany({
       data: {
         eventType: event.eventType,
         tenantId: event.tenantId ?? null,
@@ -105,7 +107,6 @@ export class AuditService {
         correlationId: event.correlationId ?? null,
         ...(event.metadata ? { metadata: event.metadata } : {}),
       },
-      select: { id: true },
     });
   }
 }

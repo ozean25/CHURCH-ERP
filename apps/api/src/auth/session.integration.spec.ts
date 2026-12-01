@@ -1,13 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { UserAccountStatus } from '@prisma/client';
+import { PrismaClient, UserAccountStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { AuditService } from './audit.service';
 import { SessionService } from './session.service';
 
 const testDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
+// The application may not delete accounts; cleanup uses the migration role.
+const setupDatabaseUrl = process.env.TENANT_ISOLATION_SETUP_DATABASE_URL;
 
-describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed sessions', () => {
+describe.skipIf(!testDatabaseUrl || !setupDatabaseUrl)('PostgreSQL-backed sessions', () => {
   let prisma: PrismaService | undefined;
+  let setup: PrismaClient | undefined;
   let sessionService: SessionService | undefined;
   const accountId = randomUUID();
 
@@ -21,6 +25,8 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed sessions', () => {
     });
     sessionService = new SessionService(prisma);
     await prisma.$connect();
+    setup = new PrismaClient({ datasources: { db: { url: setupDatabaseUrl! } } });
+    await setup.$connect();
 
     const [identity] = await prisma.$queryRaw<
       Array<{ role: string; database_name: string; bypass_rls: boolean }>
@@ -55,11 +61,11 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed sessions', () => {
 
   afterAll(async () => {
     try {
-      await prisma?.userAccount.deleteMany({
+      await setup?.userAccount.deleteMany({
         where: { id: accountId },
       });
     } finally {
-      await prisma?.$disconnect();
+      await Promise.all([prisma?.$disconnect(), setup?.$disconnect()]);
     }
   });
 
@@ -89,5 +95,28 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed sessions', () => {
     await expect(
       sessionService!.getActiveSession(created.token),
     ).resolves.toBeNull();
+  });
+
+  it('keeps the application from deleting accounts or sessions and from reading the audit log', async () => {
+    const unknown = randomUUID();
+    await expect(
+      prisma!.$executeRaw`DELETE FROM "user_accounts" WHERE "id" = ${unknown}::uuid`,
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      prisma!.$executeRaw`DELETE FROM "user_sessions" WHERE "id" = ${unknown}::uuid`,
+    ).rejects.toThrow(/permission denied/);
+
+    // Append-only: recording works, reading back does not.
+    await new AuditService(prisma!).record({
+      eventType: 'authentication.logout.succeeded',
+      actorAccountId: accountId,
+      targetType: 'user_account',
+      targetId: accountId,
+    });
+    await expect(prisma!.auditEvent.findFirst({ where: { actorAccountId: accountId } })).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(setup!.auditEvent.count({ where: { actorAccountId: accountId } })).resolves.toBe(1);
+    await setup!.auditEvent.deleteMany({ where: { actorAccountId: accountId } });
   });
 });
