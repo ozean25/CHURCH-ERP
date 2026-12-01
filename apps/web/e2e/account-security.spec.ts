@@ -245,4 +245,16 @@ test.describe("account security", () => {
       await expect(twoStep(page).getByRole("alert")).toContainText("That code is not valid");
     });
   });
+
+  test("states this session's own limits, which depend on role (DEC-105)", async ({ page }) => {
+    const administrator = session(true);
+    await stubApi(page, {
+      "GET /api/v1/auth/session": { status: 200, body: { ...administrator.body, idleTimeoutSeconds: 900 } },
+      "GET /api/v1/auth/sessions": { status: 200, body: { items: [devices[0]] } },
+    });
+    await page.goto("/app/security");
+    const section = main(page).getByRole("region", { name: "Signed-in devices" });
+    await expect(section).toContainText("You are signed out after 15 minutes without activity.");
+    await expect(section).toContainText("This sign-in ends by");
+  });
 });

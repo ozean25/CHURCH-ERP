@@ -7,12 +7,9 @@ import { MfaService } from './mfa.service';
 import { PasswordService } from './password.service';
 import { PrismaService } from '../database/prisma.service';
 import { RegistrationService } from './registration.service';
+import { sessionPolicyFor } from './session-policy';
 import { CreatedSession, SessionService } from './session.service';
 
-const SESSION_POLICY = {
-  idleTimeoutSeconds: 30 * 60,
-  absoluteLifetimeSeconds: 7 * 24 * 60 * 60,
-};
 const LOGIN_RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
 /** Failed sign-ins allowed per network address per hour (DEC-097). */
 const LOGIN_RATE_LIMIT_NETWORK = 30;
@@ -165,7 +162,18 @@ export class AuthenticationService {
     emailVerifiedAt: Date | null;
     credentialVersion: number;
   }, deviceLabel: string | null): Promise<CreatedSession> {
-    const session = await this.sessions.createSession(account.id, SESSION_POLICY, deviceLabel);
+    // DEC-105: the strictest role the person holds sets the session length.
+    const assignments = await this.prisma.withUserAccount(account.id, (transaction) =>
+      transaction.organizationAssignment.findMany({
+        where: { userAccountId: account.id, revokedAt: null },
+        select: { role: true },
+      }),
+    );
+    const session = await this.sessions.createSession(
+      account.id,
+      sessionPolicyFor(assignments.map(({ role }) => role)),
+      deviceLabel,
+    );
 
     try {
       const authenticationRecorded = await this.prisma.userAccount.updateMany({

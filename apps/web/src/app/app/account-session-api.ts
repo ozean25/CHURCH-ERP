@@ -6,6 +6,8 @@ export type AccountSession = {
   mfaEnabled: boolean;
   idleExpiresAt: string;
   absoluteExpiresAt: string;
+  /** Idle limit of this session in seconds; it depends on role (DEC-105). */
+  idleTimeoutSeconds: number | null;
   /** Session-bound token for the X-CSRF-Token header of account changes. */
   csrfToken: string;
 };
@@ -65,6 +67,9 @@ export async function getAccountSession(
     mfaEnabled: value.account.mfaEnabled,
     idleExpiresAt: value.idleExpiresAt,
     absoluteExpiresAt: value.absoluteExpiresAt,
+    idleTimeoutSeconds: Number.isSafeInteger(value.idleTimeoutSeconds)
+      ? (value.idleTimeoutSeconds as number)
+      : null,
     csrfToken: value.csrfToken,
   };
 }

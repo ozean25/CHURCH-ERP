@@ -370,7 +370,7 @@ Permanent account lockout must not occur solely because of repeated failed login
 
 Use revocable server-managed sessions.
 
-The following are proposed starting points requiring validation:
+These starting points were confirmed by DEC-105 (2026-12-01); the strictest role a person holds decides:
 
 | User category | Idle timeout | Absolute lifetime |
 |---|---:|---:|

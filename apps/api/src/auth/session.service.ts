@@ -23,6 +23,7 @@ export type CreatedSession = {
 export type ActiveSession = {
   id: string;
   userAccountId: string;
+  idleTimeoutSeconds: number;
   idleExpiresAt: Date;
   absoluteExpiresAt: Date;
 };
@@ -169,6 +170,7 @@ export class SessionService {
     return {
       id: session.id,
       userAccountId: session.userAccountId,
+      idleTimeoutSeconds: session.idleTimeoutSeconds,
       idleExpiresAt,
       absoluteExpiresAt: session.absoluteExpiresAt,
     };
