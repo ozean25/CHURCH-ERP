@@ -1080,6 +1080,33 @@ Ministries (migration `20261201120000_ministries`; DEC-102–DEC-104):
   taken by that trigger and by the participant insert check, keeps a status
   change and a new participation from interleaving.
 
+Events (migration `20261201130000_events`; DEC-108–DEC-111):
+
+- `events` hold a title, optional description and venue, and start and end
+  instants (end after start, at most 31 days later; displayed in the
+  organization's time zone). Each event is church-wide or for one ministry of
+  the same organization (composite foreign key; a ministry event names its
+  ministry and a church-wide event names none). New events cannot target an
+  archived ministry.
+- Status moves Draft → Published → Cancelled. A trigger sets
+  `published_at`/`published_by_account_id` and `cancelled_at`/
+  `cancelled_by_account_id` from the transaction's account, so callers cannot
+  supply or rewrite them; a published event cannot return to draft; a
+  cancellation needs a 3–500 character reason and is final; a cancelled event
+  keeps its publication facts. Events are never deleted.
+- Reads: Administrators, Pastors, Secretaries, Communications Officers and
+  Auditors see every event; a ministry's own leaders see all of that
+  ministry's events; anyone who belongs to the organization (a current
+  assignment, or a person link with a current membership, checked by
+  `app_current_account_belongs_to_organization()`) sees events that were
+  published church-wide, and current participants see events that were
+  published for their ministry. Drafts never reach members; an event cancelled
+  after publication stays visible as cancelled.
+- Writes: Administrators and Pastors for every event, a ministry's own leaders
+  for that ministry's events only (checked on both the old and the new row,
+  so an event cannot be taken over or moved out of the ministry), behind the
+  `app.event_action` purpose flag; inserts are drafts created by the caller.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
