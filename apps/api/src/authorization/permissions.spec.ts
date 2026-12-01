@@ -31,6 +31,8 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
     P.ATTENDANCE_SUMMARY_READ,
     P.ATTENDANCE_RECORD,
     P.ATTENDANCE_UPDATE,
+    P.MINISTRY_READ,
+    P.MINISTRY_MANAGE,
   ],
   [R.PASTOR_CHURCH_LEADER]: [
     P.ORGANIZATION_READ,
@@ -40,6 +42,10 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
     P.ATTENDANCE_UPDATE,
     P.ATTENDANCE_READ,
     P.ATTENDANCE_MEMBER_MARK,
+    P.MINISTRY_READ,
+    P.MINISTRY_MANAGE,
+    P.MINISTRY_PARTICIPANT_READ,
+    P.MINISTRY_PARTICIPANT_MANAGE,
   ],
   [R.MEMBERSHIP_SECRETARY]: [
     P.MEMBER_READ,
@@ -61,12 +67,15 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
     P.TRANSFER_SOURCE_RELEASE,
     P.TRANSFER_ACCEPT,
     P.TRANSFER_REJECT,
+    P.MINISTRY_READ,
+    P.MINISTRY_PARTICIPANT_READ,
+    P.MINISTRY_PARTICIPANT_MANAGE,
   ],
   [R.TREASURER]: [],
   [R.FINANCE_APPROVER]: [],
-  [R.MINISTRY_LEADER]: [],
-  [R.COMMUNICATIONS_OFFICER]: [],
-  [R.READ_ONLY_AUDITOR]: [P.ORGANIZATION_READ, P.MEMBER_READ, P.ATTENDANCE_SUMMARY_READ],
+  [R.MINISTRY_LEADER]: [P.MINISTRY_READ],
+  [R.COMMUNICATIONS_OFFICER]: [P.MINISTRY_READ],
+  [R.READ_ONLY_AUDITOR]: [P.ORGANIZATION_READ, P.MEMBER_READ, P.ATTENDANCE_SUMMARY_READ, P.MINISTRY_READ],
   [R.MEMBER]: [],
 };
 
@@ -88,7 +97,7 @@ describe('authorization matrix', () => {
 
   it('grants member self-service only through the member self context', () => {
     expect([...MEMBER_SELF_PERMISSIONS].sort()).toEqual(
-      [P.MEMBER_READ_OWN, P.TRANSFER_INITIATE_OWN, P.TRANSFER_READ_OWN].sort(),
+      [P.MEMBER_READ_OWN, P.TRANSFER_INITIATE_OWN, P.TRANSFER_READ_OWN, P.MINISTRY_READ_OWN].sort(),
     );
     for (const role of ALL_ROLES) {
       for (const permission of MEMBER_SELF_PERMISSIONS) {
@@ -163,8 +172,24 @@ describe('authorization matrix', () => {
         R.ORGANIZATION_ADMINISTRATOR,
         R.PASTOR_CHURCH_LEADER,
         R.MEMBERSHIP_SECRETARY,
+        R.MINISTRY_LEADER,
+        R.COMMUNICATIONS_OFFICER,
         R.READ_ONLY_AUDITOR,
       ].sort(),
     );
+  });
+
+  it('lets Administrators and Pastors manage ministries, and keeps participant names from Administrators and Auditors (DEC-103, DEC-104)', () => {
+    expect(rolesWithAnyPermission(P.MINISTRY_MANAGE).sort()).toEqual(
+      [R.ORGANIZATION_ADMINISTRATOR, R.PASTOR_CHURCH_LEADER].sort(),
+    );
+    expect(rolesWithAnyPermission(P.MINISTRY_PARTICIPANT_READ, P.MINISTRY_PARTICIPANT_MANAGE).sort()).toEqual(
+      [R.PASTOR_CHURCH_LEADER, R.MEMBERSHIP_SECRETARY].sort(),
+    );
+    // Every assignable role may be named a leader (DEC-102), so each can open
+    // the ministries area.
+    for (const role of ASSIGNABLE_ROLES) {
+      expect(roleHasPermission(role, P.MINISTRY_READ)).toBe(true);
+    }
   });
 });

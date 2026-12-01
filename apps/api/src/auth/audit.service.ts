@@ -50,6 +50,20 @@ export const ATTENDANCE_AUDIT_EVENT = {
   MEMBERS_UPDATED: 'attendance.members.updated',
 } as const;
 
+/**
+ * Ministry audit events (DEC-104). Targets are row ids; metadata never holds
+ * a participant's name (DEC-103).
+ */
+export const MINISTRY_AUDIT_EVENT = {
+  CREATED: 'ministry.created',
+  UPDATED: 'ministry.updated',
+  ARCHIVED: 'ministry.archived',
+  LEADER_ADDED: 'ministry.leader.added',
+  LEADER_REMOVED: 'ministry.leader.removed',
+  PARTICIPANT_ADDED: 'ministry.participant.added',
+  PARTICIPANT_REMOVED: 'ministry.participant.removed',
+} as const;
+
 export const ORGANIZATION_ASSIGNMENT_AUDIT_EVENT = {
   CREATED: 'organization.assignment.created',
   REVOKED: 'organization.assignment.revoked',
@@ -65,6 +79,8 @@ export type MemberRecordAuditEvent =
   (typeof MEMBER_RECORD_AUDIT_EVENT)[keyof typeof MEMBER_RECORD_AUDIT_EVENT];
 export type AttendanceAuditEvent =
   (typeof ATTENDANCE_AUDIT_EVENT)[keyof typeof ATTENDANCE_AUDIT_EVENT];
+export type MinistryAuditEvent =
+  (typeof MINISTRY_AUDIT_EVENT)[keyof typeof MINISTRY_AUDIT_EVENT];
 export type OrganizationAssignmentAuditEvent =
   (typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT)[keyof typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT];
 
@@ -75,7 +91,8 @@ export type AuditEventInput = {
     | MembershipTransferAuditEvent
     | OrganizationAssignmentAuditEvent
     | MemberRecordAuditEvent
-    | AttendanceAuditEvent;
+    | AttendanceAuditEvent
+    | MinistryAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;

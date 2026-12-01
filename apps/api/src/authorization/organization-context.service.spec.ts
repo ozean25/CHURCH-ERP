@@ -161,7 +161,7 @@ describe('OrganizationContextService.resolve', () => {
   });
 
   it.each([
-    OrganizationRole.MINISTRY_LEADER,
+    OrganizationRole.FINANCE_APPROVER,
     OrganizationRole.TREASURER,
     OrganizationRole.MEMBER,
   ])('treats a %s assignment as granting nothing and falls back to self-service', async (role) => {
@@ -244,8 +244,10 @@ describe('OrganizationContextService.listAvailableOrganizations', () => {
     );
     const roleFilter =
       harness.transaction.organizationAssignment.findMany.mock.calls[0][0].where.role.in;
-    expect(roleFilter).not.toContain(OrganizationRole.MINISTRY_LEADER);
+    expect(roleFilter).not.toContain(OrganizationRole.TREASURER);
     expect(roleFilter).not.toContain(OrganizationRole.MEMBER);
+    // A Ministry Leader assignment now opens the ministries area (DEC-102).
+    expect(roleFilter).toContain(OrganizationRole.MINISTRY_LEADER);
   });
 
   it('omits privileged assignments when MFA is not enrolled', async () => {

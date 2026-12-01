@@ -26,6 +26,12 @@ export const PERMISSION = {
   ATTENDANCE_UPDATE: 'attendance.update',
   ATTENDANCE_MEMBER_MARK: 'attendance.member.mark',
 
+  MINISTRY_READ: 'ministry.read',
+  MINISTRY_READ_OWN: 'ministry.read.own',
+  MINISTRY_MANAGE: 'ministry.manage',
+  MINISTRY_PARTICIPANT_READ: 'ministry.participant.read',
+  MINISTRY_PARTICIPANT_MANAGE: 'ministry.participant.manage',
+
   MEMBERSHIP_REQUEST_READ: 'membership.request.read',
   MEMBERSHIP_REQUEST_VERIFY: 'membership.request.verify',
   MEMBERSHIP_REQUEST_APPROVE: 'membership.request.approve',
@@ -60,6 +66,20 @@ const ATTENDANCE_FULL_RECORDER: readonly Permission[] = [
 ];
 
 /**
+ * Ministries (DEC-102 to DEC-104). `ministry.read` opens the ministries area;
+ * the database decides which ministries a caller sees (all of them for
+ * Administrators, Pastors, Secretaries and Auditors; otherwise those they
+ * lead or take part in). Any assignable staff role may be named a ministry
+ * leader (DEC-102), so each holds `ministry.read`. A ministry's own leaders
+ * may also read and manage its participants: that is checked per ministry in
+ * MinistriesService, not granted here.
+ */
+const MINISTRY_PARTICIPANTS: readonly Permission[] = [
+  PERMISSION.MINISTRY_PARTICIPANT_READ,
+  PERMISSION.MINISTRY_PARTICIPANT_MANAGE,
+];
+
+/**
  * Role-to-permission matrix for organization assignments (CH-05 §5).
  *
  * This is the single source of truth for what an assignment grants. Database
@@ -75,7 +95,8 @@ const ATTENDANCE_FULL_RECORDER: readonly Permission[] = [
  * Deliberately withheld until their workflows are implemented and verified:
  * - Request and transfer review for Organization Administrators and Pastors
  *   (DEC-073, CH-05 §4.3).
- * - Ministry Leader member access, pending ministry-scoped authorization.
+ * - Ministry Leader member-directory access: ministry leaders see their
+ *   ministries' participants only (DEC-103), never the member directory.
  *
  * An assignment with the MEMBER role grants nothing: member self-service is
  * derived only from an explicit account/person link plus a membership in the
@@ -90,8 +111,16 @@ export const ROLE_PERMISSIONS: Readonly<
     PERMISSION.ORGANIZATION_ASSIGNMENT_CREATE,
     PERMISSION.ORGANIZATION_ASSIGNMENT_REVOKE,
     ...ATTENDANCE_TOTALS_RECORDER,
+    PERMISSION.MINISTRY_READ,
+    PERMISSION.MINISTRY_MANAGE,
   ],
-  [OrganizationRole.PASTOR_CHURCH_LEADER]: [...STAFF_MEMBER_READ, ...ATTENDANCE_FULL_RECORDER],
+  [OrganizationRole.PASTOR_CHURCH_LEADER]: [
+    ...STAFF_MEMBER_READ,
+    ...ATTENDANCE_FULL_RECORDER,
+    PERMISSION.MINISTRY_READ,
+    PERMISSION.MINISTRY_MANAGE,
+    ...MINISTRY_PARTICIPANTS,
+  ],
   [OrganizationRole.MEMBERSHIP_SECRETARY]: [
     PERMISSION.MEMBER_READ,
     // Member record management (DEC-087 to DEC-090).
@@ -109,12 +138,18 @@ export const ROLE_PERMISSIONS: Readonly<
     PERMISSION.TRANSFER_SOURCE_RELEASE,
     PERMISSION.TRANSFER_ACCEPT,
     PERMISSION.TRANSFER_REJECT,
+    PERMISSION.MINISTRY_READ,
+    ...MINISTRY_PARTICIPANTS,
   ],
   [OrganizationRole.TREASURER]: [],
   [OrganizationRole.FINANCE_APPROVER]: [],
-  [OrganizationRole.MINISTRY_LEADER]: [],
-  [OrganizationRole.COMMUNICATIONS_OFFICER]: [],
-  [OrganizationRole.READ_ONLY_AUDITOR]: [...STAFF_MEMBER_READ, PERMISSION.ATTENDANCE_SUMMARY_READ],
+  [OrganizationRole.MINISTRY_LEADER]: [PERMISSION.MINISTRY_READ],
+  [OrganizationRole.COMMUNICATIONS_OFFICER]: [PERMISSION.MINISTRY_READ],
+  [OrganizationRole.READ_ONLY_AUDITOR]: [
+    ...STAFF_MEMBER_READ,
+    PERMISSION.ATTENDANCE_SUMMARY_READ,
+    PERMISSION.MINISTRY_READ,
+  ],
   [OrganizationRole.MEMBER]: [],
 };
 
@@ -139,6 +174,7 @@ export const MEMBER_SELF_PERMISSIONS: readonly Permission[] = [
   PERMISSION.MEMBER_READ_OWN,
   PERMISSION.TRANSFER_READ_OWN,
   PERMISSION.TRANSFER_INITIATE_OWN,
+  PERMISSION.MINISTRY_READ_OWN,
 ];
 
 /**
