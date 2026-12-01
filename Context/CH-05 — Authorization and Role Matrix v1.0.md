@@ -602,6 +602,8 @@ It lists only permissions that guard implemented operations:
 | `event.manage` | Organization Administrator, Pastor/Church Leader: every event; plus, for one ministry's events, that ministry's own leaders (checked per event by the service and by RLS on the old and new row) (DEC-108) |
 | `announcement.read` | Every assignable staff role: opens announcements; RLS shows every announcement to Administrators, Pastors, Secretaries, Communications Officers and Auditors, and otherwise what was published for the church, the caller's ministries or staff, plus their own ministries' announcements for leaders (DEC-116) |
 | `announcement.manage` | Organization Administrator, Pastor/Church Leader, Communications Officer: any audience; plus, for one ministry, that ministry's own leaders (checked by the service and by RLS) (DEC-116) |
+| `duplicate.read` | Membership Secretary, Organization Administrator, Read-only Auditor of the unit: possible duplicates and decisions; attendance and ministry counts on a review for Secretaries only (DEC-122) |
+| `duplicate.resolve` | Membership Secretary: scan, decide not the same person, propose, decline and approve merges; approval by a Secretary other than the proposer, enforced in the database (DEC-122, DEC-123) |
 | `member.read.own`, `transfer.read.own`, `transfer.initiate.own`, `ministry.read.own`, `event.read.own`, `announcement.read.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
 | `organization.assignment.read` / `.create` / `.revoke` | Organization Administrator (MFA required; also enforced by RLS, CH-04 §8.3) |
 

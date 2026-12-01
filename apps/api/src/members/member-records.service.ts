@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
@@ -17,6 +18,7 @@ import { AuditService, MEMBER_RECORD_AUDIT_EVENT } from '../auth/audit.service';
 import { hasPermission, OrganizationContext } from '../authorization/organization-context';
 import { Permission, PERMISSION } from '../authorization/permissions';
 import { PrismaService } from '../database/prisma.service';
+import { DuplicateReviewsService } from '../duplicates/duplicates.service';
 import { ChangeMemberStatusDto, CorrectMemberDto, CreateMemberDto } from './members.dto';
 
 const S = MembershipStatus;
@@ -112,6 +114,8 @@ export class MemberRecordsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    /** Absent only in unit tests that construct the service directly. */
+    @Optional() private readonly duplicates?: DuplicateReviewsService,
   ) {}
 
   /** DEC-087: a staff-added member starts PENDING_APPROVAL. */
@@ -119,7 +123,7 @@ export class MemberRecordsService {
     this.require(context, PERMISSION.MEMBER_CREATE);
     const joinedAt = parseJoinedOn(input.joinedOn);
 
-    return this.inRecordAction(context, async (transaction) => {
+    const created = await this.inRecordAction(context, async (transaction) => {
       // No RETURNING on people: a person without a membership is not yet
       // visible under the people read policies (see CH-04 §8.3).
       const personId = randomUUID();
@@ -179,6 +183,14 @@ export class MemberRecordsService {
       );
       return toResponse(record);
     });
+    // DEC-121: flagged after saving; the Secretary was warned before adding.
+    const possibleDuplicates =
+      (await this.duplicates?.flagNew(
+        { tenantId: context.tenantId, organizationId: context.organizationId, userAccountId: context.userAccountId },
+        created.id,
+        'ENTRY',
+      )) ?? 0;
+    return { ...created, possibleDuplicates };
   }
 
   /** CH-06 §7.2: corrections keep the previous values in history. */
@@ -189,8 +201,8 @@ export class MemberRecordsService {
 
     return this.inRecordAction(context, async (transaction) => {
       const current = await this.findMember(transaction, context, memberId);
-      if (current.status === S.TRANSFERRED || current.status === S.REJECTED) {
-        throw new ConflictException('Transferred and rejected memberships cannot be corrected.');
+      if (current.status === S.TRANSFERRED || current.status === S.REJECTED || current.status === S.MERGED) {
+        throw new ConflictException('Transferred, rejected and merged memberships cannot be corrected.');
       }
 
       const personChanges: Prisma.PersonUpdateManyMutationInput = {};

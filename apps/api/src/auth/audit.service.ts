@@ -80,6 +80,16 @@ export const ANNOUNCEMENT_AUDIT_EVENT = {
   WITHDRAWN: 'announcement.withdrawn',
 } as const;
 
+/** Duplicate review (DEC-121 to DEC-123). Metadata holds ids and counts, never names. */
+export const DUPLICATE_AUDIT_EVENT = {
+  FLAGGED: 'duplicate.flagged',
+  SCANNED: 'duplicate.scanned',
+  NOT_SAME: 'duplicate.not_same',
+  MERGE_PROPOSED: 'duplicate.merge_proposed',
+  MERGE_DECLINED: 'duplicate.merge_declined',
+  MERGED: 'duplicate.merged',
+} as const;
+
 /** Organization management (DEC-112, DEC-113). */
 export const ORGANIZATION_AUDIT_EVENT = {
   PROFILE_UPDATED: 'organization.profile.updated',
@@ -107,6 +117,7 @@ export type EventAuditEvent =
   (typeof EVENT_AUDIT_EVENT)[keyof typeof EVENT_AUDIT_EVENT];
 export type AnnouncementAuditEvent =
   (typeof ANNOUNCEMENT_AUDIT_EVENT)[keyof typeof ANNOUNCEMENT_AUDIT_EVENT];
+export type DuplicateAuditEvent = (typeof DUPLICATE_AUDIT_EVENT)[keyof typeof DUPLICATE_AUDIT_EVENT];
 export type OrganizationAuditEvent =
   (typeof ORGANIZATION_AUDIT_EVENT)[keyof typeof ORGANIZATION_AUDIT_EVENT];
 export type OrganizationAssignmentAuditEvent =
@@ -123,7 +134,8 @@ export type AuditEventInput = {
     | MinistryAuditEvent
     | EventAuditEvent
     | OrganizationAuditEvent
-    | AnnouncementAuditEvent;
+    | AnnouncementAuditEvent
+    | DuplicateAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;

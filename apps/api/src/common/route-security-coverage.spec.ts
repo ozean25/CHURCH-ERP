@@ -8,6 +8,7 @@ import { AnnouncementsController, InboxController } from '../communications/comm
 import { OrganizationContextGuard } from '../authorization/organization-context.guard';
 import { REQUIRED_PERMISSIONS_KEY } from '../authorization/require-permissions.decorator';
 import { DashboardController } from '../dashboard/dashboard.controller';
+import { DuplicateReviewsController } from '../duplicates/duplicates.controller';
 import { EventsController } from '../events/events.controller';
 import { MembersController } from '../members/members.controller';
 import { MembershipRequestsController } from '../membership-requests/membership-requests.controller';
@@ -31,6 +32,7 @@ const SESSION_CONTROLLERS: Type[] = [
   OrganizationController,
   AnnouncementsController,
   InboxController,
+  DuplicateReviewsController,
 ];
 
 const SAFE_METHODS = new Set<RequestMethod>([

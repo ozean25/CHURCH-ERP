@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { NotificationService } from '../communications/notification.service';
+import { DuplicateReviewsService } from '../duplicates/duplicates.service';
 import {
   MembershipHistoryEvent,
   MembershipStatus,
@@ -100,6 +101,7 @@ export class MembershipRequestsService {
     private readonly audit: AuditService,
     /** Absent only in unit tests that construct the service directly. */
     @Optional() private readonly notifications?: NotificationService,
+    @Optional() private readonly duplicates?: DuplicateReviewsService,
   ) {}
 
   async listRequestableOrganizations(
@@ -152,6 +154,13 @@ export class MembershipRequestsService {
           link: `/app/requests/${created.id}`,
           dedupeKey: `membership-request:${created.id}:submitted`,
         },
+      );
+      // DEC-121: Secretaries see a match in their duplicate queue; the
+      // requester is told nothing about other people.
+      await this.duplicates?.flagNew(
+        { tenantId: target.tenant_id, organizationId: created.organizationId, userAccountId },
+        created.id,
+        'REQUEST',
       );
     }
     return created;

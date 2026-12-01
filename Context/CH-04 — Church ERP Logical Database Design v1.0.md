@@ -1196,6 +1196,11 @@ Duplicate review (migrations `20261201170000_membership_merged_status` and
   returns what moved.
 - A membership leaving the current statuses any other way closes its open or
   proposed reviews (trigger).
+- `app_duplicate_review_facts(review)` (migration
+  `20261201172000_duplicate_review_facts`) gives a reviewer of the unit, for
+  each record: whether the person has a sign-in account, whether a transfer
+  is open, why it could not be kept, and (Secretaries only) how many
+  attendance marks and current ministry places it has.
 
 # 9. Uniqueness, Indexing and Performance
 

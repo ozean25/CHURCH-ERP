@@ -176,7 +176,8 @@ export class MembersService {
       tenantId: context.tenantId,
       organizationId: context.organizationId,
       ...(context.personId ? { personId: context.personId } : {}),
-      ...(query.status ? { status: query.status } : {}),
+      // Merged records (DEC-123) are listed only when asked for by status.
+      ...(query.status ? { status: query.status } : { status: { not: MembershipStatus.MERGED } }),
     };
     const terms = query.q?.trim().split(/\s+/).filter(Boolean) ?? [];
     const additionalFilters: Prisma.MembershipWhereInput[] = [];

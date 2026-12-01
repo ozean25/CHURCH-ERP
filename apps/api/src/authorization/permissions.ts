@@ -43,6 +43,10 @@ export const PERMISSION = {
   ANNOUNCEMENT_READ_OWN: 'announcement.read.own',
   ANNOUNCEMENT_MANAGE: 'announcement.manage',
 
+  // Duplicate review (DEC-122).
+  DUPLICATE_READ: 'duplicate.read',
+  DUPLICATE_RESOLVE: 'duplicate.resolve',
+
   MEMBERSHIP_REQUEST_READ: 'membership.request.read',
   MEMBERSHIP_REQUEST_VERIFY: 'membership.request.verify',
   MEMBERSHIP_REQUEST_APPROVE: 'membership.request.approve',
@@ -141,6 +145,7 @@ export const ROLE_PERMISSIONS: Readonly<
     PERMISSION.EVENT_MANAGE,
     PERMISSION.ANNOUNCEMENT_READ,
     PERMISSION.ANNOUNCEMENT_MANAGE,
+    PERMISSION.DUPLICATE_READ,
   ],
   [OrganizationRole.PASTOR_CHURCH_LEADER]: [
     ...STAFF_MEMBER_READ,
@@ -176,6 +181,8 @@ export const ROLE_PERMISSIONS: Readonly<
     ...MINISTRY_PARTICIPANTS,
     PERMISSION.EVENT_READ,
     PERMISSION.ANNOUNCEMENT_READ,
+    PERMISSION.DUPLICATE_READ,
+    PERMISSION.DUPLICATE_RESOLVE,
   ],
   [OrganizationRole.TREASURER]: [],
   [OrganizationRole.FINANCE_APPROVER]: [],
@@ -194,6 +201,7 @@ export const ROLE_PERMISSIONS: Readonly<
     PERMISSION.MINISTRY_READ,
     PERMISSION.EVENT_READ,
     PERMISSION.ANNOUNCEMENT_READ,
+    PERMISSION.DUPLICATE_READ,
   ],
   [OrganizationRole.MEMBER]: [],
 };
