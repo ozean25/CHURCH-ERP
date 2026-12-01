@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   AccountProfileScreen,
 } from "./account-session-screens";
@@ -80,12 +80,22 @@ function MetricCard({
   );
 }
 
+const subscribeToNothing = () => () => {};
+
+function greetingForNow() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
+
 function DashboardScreen() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryState, setSummaryState] = useState<
     "loading" | "no-organization" | "ready" | "error" | "not-permitted"
   >("loading");
   const [retryCount, setRetryCount] = useState(0);
+  // The page is prerendered, so the hour comes from the reader's clock in the
+  // browser; the server snapshot is a neutral greeting.
+  const greeting = useSyncExternalStore(subscribeToNothing, greetingForNow, () => "Welcome");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,7 +168,7 @@ function DashboardScreen() {
     <>
       <PageHeading
         eyebrow="WORKSPACE OVERVIEW"
-        title="Good morning"
+        title={greeting}
         description="Here is a snapshot of what is happening in your workspace."
       />
       <div className="workspace-section-caption">
@@ -204,22 +214,6 @@ function DashboardScreen() {
           value={formatCount(summary?.activeAssignments ?? null)}
           note={metricNote("Active assignments")}
           tone="green"
-        />
-        <MetricCard
-          label="Live scope"
-          value={
-            summary
-              ? "Current org"
-              : {
-                  loading: "Loading",
-                  "no-organization": "No org",
-                  error: "Unavailable",
-                  "not-permitted": "Not included",
-                  ready: "Current org",
-                }[summaryState]
-          }
-          note={metricNote("Server-scoped summary")}
-          tone="violet"
         />
       </section>
 
