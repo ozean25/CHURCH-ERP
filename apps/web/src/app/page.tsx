@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Brand, BrandMark } from "@/components/brand";
+import { RedirectWhenSignedIn } from "./session-guard";
 
 const capabilities = [
   {
@@ -28,6 +29,7 @@ const capabilities = [
 export default function Home() {
   return (
     <>
+      <RedirectWhenSignedIn />
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>

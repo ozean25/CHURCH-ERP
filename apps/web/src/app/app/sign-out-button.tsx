@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signInPath } from "../auth-navigation";
+import { announceAuthChange } from "../session-guard";
 import { accountErrorStatus, getAccountSession, signOut } from "./account-session-api";
 import { ACTIVE_ORGANIZATION_KEY } from "./workspace-context";
 
@@ -24,6 +25,7 @@ export function SignOutButton({ className }: { className?: string }) {
       }
     }
     window.sessionStorage.removeItem(ACTIVE_ORGANIZATION_KEY);
+    announceAuthChange("signed-out");
     router.replace(signInPath(null, "signed-out"));
   }
 

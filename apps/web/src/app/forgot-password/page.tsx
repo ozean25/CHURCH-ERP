@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Brand } from "@/components/brand";
+import { RedirectWhenSignedIn } from "../session-guard";
 import { PasswordRecoveryRequestForm } from "./password-recovery-request-form";
 
 export default function ForgotPasswordPage() {
   return (
     <main className="login-page">
+      <RedirectWhenSignedIn />
       <section aria-labelledby="recovery-title" className="login-panel">
         <div className="login-brand-row">
           <Brand />
