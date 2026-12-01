@@ -25,8 +25,8 @@ export default function WorkspaceError({
       <p className="workspace-eyebrow">WORKSPACE ERROR</p>
       <h1 id="workspace-error-title">This page could not be displayed</h1>
       <p role="alert">
-        Try again, or return to the workspace overview. No preview data has been
-        changed.
+        Try again, or return to the workspace overview. Nothing was saved by
+        this page.
       </p>
       <div><button className="workspace-primary-button" onClick={() => reset()} type="button">Try again</button><Link href="/app">Back to overview</Link></div>
     </main>

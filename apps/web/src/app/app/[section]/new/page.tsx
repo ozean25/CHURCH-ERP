@@ -1,19 +1,6 @@
 import { notFound } from "next/navigation";
+import { formSections } from "../../workspace-sections";
 import { WorkspaceFormScreen } from "../../workspace-workflow-pages";
-
-const formSections = [
-  "members",
-  "requests",
-  "transfers",
-  "attendance",
-  "events",
-  "ministries",
-  "communications",
-  "organization-setup",
-  "subscription",
-  "reports",
-  "exports",
-];
 
 export default async function WorkspaceNewPage({
   params,

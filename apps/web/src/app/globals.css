@@ -700,25 +700,7 @@ input {
   font-size: 15px;
 }
 
-.policy-preview-warning {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 25px 0;
-  border: 1px solid #e8dfc7;
-  border-radius: 8px;
-  background: #fcf9f2;
-  color: #66542d;
-  padding: 15px;
-}
-
-.policy-preview-warning strong {
-  font-size: 12px;
-}
-
-.policy-preview-warning span,
-.policy-preview-content li,
-.policy-preview-footer {
+.policy-preview-content li {
   font-size: 13px;
   line-height: 1.7;
 }
@@ -733,13 +715,6 @@ input {
   gap: 10px;
   padding-left: 22px;
   color: var(--text-secondary);
-}
-
-.policy-preview-footer {
-  margin-top: 30px;
-  border-top: 1px solid var(--border);
-  color: var(--text-secondary);
-  padding-top: 18px;
 }
 
 .not-found-page {

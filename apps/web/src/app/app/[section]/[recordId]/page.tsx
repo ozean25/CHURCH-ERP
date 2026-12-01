@@ -1,19 +1,6 @@
 import { notFound } from "next/navigation";
+import { recordSections } from "../../workspace-sections";
 import { WorkspaceRecordScreen } from "../../workspace-workflow-pages";
-
-const recordSections = [
-  "members",
-  "requests",
-  "transfers",
-  "events",
-  "ministries",
-  "communications",
-  "duplicates",
-  "reports",
-  "attendance",
-  "subscription",
-  "exports",
-];
 
 export default async function WorkspaceRecordPage({
   params,

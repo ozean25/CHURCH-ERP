@@ -5,15 +5,18 @@ export type WorkspaceSection = {
   description: string;
   group?: "administration" | "account";
   /**
-   * Live sections backed by permission-checked API routes. The section is
-   * shown when the verified organization context grants any one of these.
-   * This is a usability aid only: the API enforces every permission, and each
-   * screen shows its own not-permitted state if reached directly. Preview-only
-   * sections have no permissions yet and are not filtered.
+   * The section is shown when the verified organization context grants any
+   * one of these permissions. This is a usability aid only: the API enforces
+   * every permission, and each screen shows its own not-permitted state if
+   * reached directly. Sections without the list are shown to everyone.
    */
   requiresAnyPermission?: readonly string[];
 };
 
+/**
+ * Only modules backed by live, permission-checked API routes are listed
+ * (DEC-106). A new module is added here when it is implemented.
+ */
 export const workspaceSections: WorkspaceSection[] = [
   {
     slug: "dashboard",
@@ -49,56 +52,6 @@ export const workspaceSections: WorkspaceSection[] = [
     requiresAnyPermission: ["attendance.summary.read"],
   },
   {
-    slug: "events",
-    label: "Events",
-    icon: "events",
-    description: "Plan gatherings and keep event details in view.",
-  },
-  {
-    slug: "ministries",
-    label: "Ministries",
-    icon: "ministries",
-    description: "Organize ministry teams and their activities.",
-  },
-  {
-    slug: "communications",
-    label: "Communications",
-    icon: "communications",
-    description: "Prepare announcements for an intended audience.",
-  },
-  {
-    slug: "reports",
-    label: "Reports",
-    icon: "reports",
-    description: "Explore reporting layouts and available summaries.",
-  },
-  {
-    slug: "subscription",
-    label: "Subscription",
-    icon: "subscription",
-    description: "Review subscription coverage and service status.",
-  },
-  {
-    slug: "settings",
-    label: "Settings",
-    icon: "settings",
-    description: "Organization profile and workspace preferences.",
-  },
-  {
-    slug: "organization-setup",
-    label: "Organization setup",
-    icon: "organization",
-    description: "Organization onboarding, profile, and structure.",
-    group: "administration",
-  },
-  {
-    slug: "structure",
-    label: "Organization structure",
-    icon: "organization",
-    description: "Preview explicitly defined organization relationships.",
-    group: "administration",
-  },
-  {
     slug: "assignments",
     label: "Assignments and roles",
     icon: "assignments",
@@ -107,38 +60,10 @@ export const workspaceSections: WorkspaceSection[] = [
     group: "administration",
   },
   {
-    slug: "duplicates",
-    label: "Duplicate review",
-    icon: "duplicates",
-    description: "Human review of possible duplicate membership records.",
-    group: "administration",
-  },
-  {
-    slug: "audit",
-    label: "Activity history",
-    icon: "audit",
-    description: "Traceable organization activity and sensitive changes.",
-    group: "administration",
-  },
-  {
-    slug: "exports",
-    label: "Exports",
-    icon: "reports",
-    description: "Controlled report and data-export requests.",
-    group: "administration",
-  },
-  {
     slug: "profile",
     label: "My profile",
     icon: "profile",
     description: "Personal account profile details.",
-    group: "account",
-  },
-  {
-    slug: "notifications",
-    label: "Notifications",
-    icon: "notifications",
-    description: "Personal notification preferences.",
     group: "account",
   },
   {
@@ -164,3 +89,9 @@ export function isSectionVisible(
     permissions.includes(permission),
   );
 }
+
+/** Sections with a live "new" form; the route returns 404 for any other. */
+export const formSections: readonly string[] = ["members", "requests", "transfers", "attendance"];
+
+/** Sections with a live record page; the route returns 404 for any other. */
+export const recordSections: readonly string[] = ["members", "requests", "transfers", "attendance"];

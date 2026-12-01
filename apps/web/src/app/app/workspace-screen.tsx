@@ -17,12 +17,6 @@ import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { MembersScreen } from "./members-screen";
 
-const eventCards = [
-  { date: "15", month: "NOV", day: "Sunday", time: "09:00", title: "Community gathering", place: "Main hall", category: "Worship" },
-  { date: "18", month: "NOV", day: "Wednesday", time: "17:30", title: "Midweek fellowship", place: "Community room", category: "Fellowship" },
-  { date: "21", month: "NOV", day: "Saturday", time: "10:00", title: "Community outreach", place: "Central district", category: "Outreach" },
-];
-
 function PageHeading({
   eyebrow,
   title,
@@ -84,11 +78,6 @@ function MetricCard({
       <span className="workspace-metric-note">{note}</span>
     </article>
   );
-}
-
-function StatusBadge({ children }: { children: string }) {
-  const className = children.toLowerCase().replaceAll(" ", "-");
-  return <span className={`workspace-status workspace-status-${className}`}>{children}</span>;
 }
 
 function DashboardScreen() {
@@ -275,36 +264,19 @@ function DashboardScreen() {
               </li>
             )}
           </ul>
-          <p className="workspace-preview-footnote">Only approved organization-level summary data is connected to this screen.</p>
-        </section>
-
-        <section aria-labelledby="upcoming-title" className="workspace-panel workspace-upcoming-panel">
-          <div className="workspace-panel-heading">
-            <div><h2 id="upcoming-title">Coming up</h2><p>Preview only</p></div>
-            <Link href="/app/events">View calendar <span aria-hidden="true">→</span></Link>
-          </div>
-          <div className="workspace-upcoming-event">
-            <span className="workspace-event-date"><strong>15</strong><small>NOV</small></span>
-            <span><strong>Community gathering</strong><small>Sunday · 09:00 · Main hall</small></span>
-            <span className="workspace-event-tag">Worship</span>
-          </div>
-          <div className="workspace-upcoming-event">
-            <span className="workspace-event-date"><strong>18</strong><small>NOV</small></span>
-            <span><strong>Midweek fellowship</strong><small>Wednesday · 17:30 · Community room</small></span>
-            <span className="workspace-event-tag">Community</span>
-          </div>
+          <p className="workspace-preview-footnote">Counts come from this organization&apos;s live records and your role.</p>
         </section>
 
         <section aria-labelledby="quick-actions-title" className="workspace-panel workspace-quick-panel">
-          <div className="workspace-panel-heading"><div><h2 id="quick-actions-title">Quick actions</h2><p>Preview of common tasks</p></div></div>
+          <div className="workspace-panel-heading"><div><h2 id="quick-actions-title">Quick actions</h2><p>Common tasks; each screen checks your role</p></div></div>
           <div className="workspace-quick-actions">
             {[
-              ["＋", "Add a member", "members"],
-              ["▦", "Create an event", "events"],
-              ["↗", "Record attendance", "attendance"],
-              ["✉", "Write an announcement", "communications"],
-            ].map(([icon, label, slug]) => (
-              <Link href={`/app/${slug}`} key={label}>
+              ["＋", "Add a member", "/app/members/new"],
+              ["↗", "Record attendance", "/app/attendance/new"],
+              ["✓", "Review membership requests", "/app/requests"],
+              ["⇄", "Follow transfers", "/app/transfers"],
+            ].map(([icon, label, href]) => (
+              <Link href={href} key={label}>
                 <span aria-hidden="true">{icon}</span>{label}<span aria-hidden="true">→</span>
               </Link>
             ))}
@@ -323,219 +295,8 @@ function TransfersScreen() {
   return <MembershipTransfersScreen />;
 }
 
-function EventsScreen() {
-  const [view, setView] = useState<"list" | "calendar">("list");
-  const eventDays: Record<number, string> = {
-    15: "Community gathering",
-    18: "Midweek fellowship",
-    21: "Community outreach",
-  };
-  return (
-    <>
-      <PageHeading eyebrow="ACTIVITIES" title="Events" description="Plan gatherings with clear dates, locations, and publication states." action="Create event" actionHref="/app/events/new" />
-      <div className="workspace-section-caption"><span>Illustrative event schedule</span><span>All displayed events are sample content</span></div>
-      <div className="workspace-event-toolbar"><div className="workspace-month-control"><button aria-label="Previous month" disabled type="button">←</button><strong>November 2026</strong><button aria-label="Next month" disabled type="button">→</button></div><div aria-label="Event view" className="workspace-filter-group"><button aria-pressed={view === "list"} onClick={() => setView("list")} type="button">List</button><button aria-pressed={view === "calendar"} onClick={() => setView("calendar")} type="button">Calendar</button></div></div>
-      {view === "list" ? (
-        <section aria-label="Sample upcoming events" className="workspace-event-list">{eventCards.map((event) => <article className="workspace-panel workspace-event-card" key={event.title}><div className="workspace-event-date workspace-event-date-large"><strong>{event.date}</strong><small>{event.month}</small></div><div className="workspace-event-main"><span className="workspace-event-category">{event.category}</span><h2><Link className="workspace-record-link" href={`/app/events/${event.title.toLowerCase().replaceAll(" ", "-")}`}>{event.title}</Link></h2><p>{event.day} · {event.time} · {event.place}</p></div><StatusBadge>Published</StatusBadge><button aria-label={`Options for ${event.title}`} className="workspace-row-more" disabled type="button">···</button></article>)}</section>
-      ) : (
-        <section aria-label="November 2026 sample event calendar" className="workspace-panel workspace-calendar">
-          <div className="workspace-calendar-weekdays">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day}>{day}</span>)}</div>
-          <div className="workspace-calendar-days">{Array.from({ length: 35 }, (_, index) => {
-            const day = index < 30 ? index + 1 : null;
-            const eventTitle = day ? eventDays[day] : undefined;
-            return <div aria-label={day ? `${day} November${eventTitle ? `: ${eventTitle}` : ""}` : "Outside month"} className={`workspace-calendar-day${day ? "" : " workspace-calendar-day-outside"}${eventTitle ? " workspace-calendar-day-has-event" : ""}`} key={index}><span>{day ?? ""}</span>{eventTitle ? <Link href={`/app/events/${eventTitle.toLowerCase().replaceAll(" ", "-")}`}>{eventTitle}</Link> : null}</div>;
-          })}</div>
-          <p className="workspace-calendar-note">Calendar interaction is local to this preview; event data, time zones, and access scope are not connected.</p>
-        </section>
-      )}
-    </>
-  );
-}
-
-function MinistriesScreen() {
-  const ministries = [
-    ["Worship team", "18", "Music and service coordination", "Active"],
-    ["Community care", "12", "Care visits and practical support", "Active"],
-    ["Youth fellowship", "24", "Youth gatherings and activities", "Planning"],
-    ["Welcome team", "9", "Hospitality at weekly gatherings", "Active"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ACTIVITIES" title="Ministries" description="A directory layout for teams, leaders, and ministry activities." action="Add ministry" actionHref="/app/ministries/new" />
-      <div className="workspace-section-caption"><span>Illustrative ministry directory</span><span>Membership and leader details are synthetic</span></div>
-      <div className="workspace-ministry-grid">{ministries.map(([title, count, description, status], index) => <article className="workspace-panel workspace-ministry-card" key={title}><div className={`workspace-ministry-symbol workspace-ministry-symbol-${index + 1}`} aria-hidden="true">{["W", "C", "Y", "H"][index]}</div><div className="workspace-ministry-card-top"><StatusBadge>{status}</StatusBadge><button aria-label={`Options for ${title}`} className="workspace-row-more" disabled type="button">···</button></div><h2><Link className="workspace-record-link" href={`/app/ministries/${title.toLowerCase().replaceAll(" ", "-")}`}>{title}</Link></h2><p>{description}</p><div className="workspace-ministry-card-footer"><span><strong>{count}</strong> sample participants</span><Link href={`/app/ministries/${title.toLowerCase().replaceAll(" ", "-")}`}>View team →</Link></div></article>)}</div>
-      <div className="workspace-inline-notice"><strong>Scope reminder</strong><span>Ministry assignments and participant access should follow the approved role and data-scope rules.</span></div>
-    </>
-  );
-}
-
-function CommunicationsScreen() {
-  const announcements = [
-    ["AN-019", "Community gathering this Sunday", "All members · sample audience", "Draft", "Updated 08 Nov"],
-    ["AN-018", "Midweek fellowship reminder", "Central congregation · sample", "Scheduled", "Updated 06 Nov"],
-    ["AN-017", "Community care sign-up", "Care ministry · sample", "Published", "Updated 03 Nov"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="COMMUNICATION" title="Announcements" description="Prepare clear messages and review their intended audience before publication." action="Create announcement" actionHref="/app/communications/new" />
-      <div className="workspace-section-caption"><span>Illustrative communication drafts</span><span>No messages will be sent from this preview</span></div>
-      <div className="workspace-communications-summary"><MetricCard label="Drafts" value="3" note="Illustrative" /><MetricCard label="Scheduled" value="2" note="Illustrative" tone="violet" /><MetricCard label="Published this month" value="6" note="Illustrative" tone="green" /></div>
-      <section className="workspace-panel workspace-list-panel"><div className="workspace-list-toolbar"><div><h2>Recent announcements</h2><p>Audience labels are examples only</p></div><button className="workspace-select-button" disabled type="button">All statuses <span aria-hidden="true">⌄</span></button></div><div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Announcement</th><th>Audience</th><th>Status</th><th>Last updated</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{announcements.map(([id, title, audience, status, date]) => <tr key={id}><td><span className="workspace-announcement-title"><Link className="workspace-record-link" href={`/app/communications/${id}`}><strong>{title}</strong></Link><small>{id}</small></span></td><td>{audience}</td><td><StatusBadge>{status}</StatusBadge></td><td className="workspace-muted-cell">{date}</td><td><button aria-label={`Options for ${id}`} className="workspace-row-more" disabled type="button">···</button></td></tr>)}</tbody></table></div></section>
-      <div className="workspace-inline-notice"><strong>Delivery is not connected</strong><span>Audience resolution, publication, email delivery, and notification status require backend and provider integration.</span></div>
-    </>
-  );
-}
-
-function ReportsScreen() {
-  const reports = [
-    ["Membership overview", "Membership counts and lifecycle summaries", "People"],
-    ["Attendance summary", "Gathering totals over a selected period", "Activities"],
-    ["Event participation", "Attendance associated with selected events", "Activities"],
-    ["Ministry directory", "Ministry structure and authorized summaries", "Organization"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="INSIGHTS" title="Reports" description="A starting point for clear, scoped operational reporting." action="Prepare report" actionHref="/app/reports/new" />
-      <div className="workspace-inline-notice workspace-report-notice"><strong>Report previews only</strong><span>Numbers, exports, and downloadable files are not generated in this UI prototype.</span></div>
-      <div className="workspace-report-grid">{reports.map(([title, description, category]) => <article className="workspace-panel workspace-report-card" key={title}><span className="workspace-report-icon" aria-hidden="true">▤</span><span className="workspace-event-category">{category}</span><h2>{title}</h2><p>{description}</p><button disabled type="button">View report <span aria-hidden="true">→</span></button></article>)}</div>
-      <div className="workspace-inline-notice"><strong>Authorization gate</strong><span>Report scopes, calculation definitions, export permissions, and audit requirements need approval and backend enforcement.</span></div>
-    </>
-  );
-}
-
-function ExportsScreen() {
-  const rows = [
-    ["EXP-0008", "Membership summary", "Sample request", "Preview only", "No file"],
-    ["EXP-0007", "Attendance summary", "Sample request", "Preview only", "No file"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ADMINISTRATION · DATA ACCESS" title="Exports" description="A controlled workspace for authorized report and data exports." action="Request export" actionHref="/app/exports/new" />
-      <div className="workspace-section-caption"><span>Export history preview</span><span>No downloadable data or file is created</span></div>
-      <div className="workspace-inline-notice workspace-report-notice"><strong>Downloads need controls</strong><span>Export-specific permissions, audit evidence, secure storage, expiry, and file authorization are required before downloads can be enabled.</span></div>
-      <section className="workspace-panel workspace-list-panel"><div className="workspace-list-toolbar"><div><h2>Recent requests</h2><p>Fictional export entries</p></div><button className="workspace-select-button" disabled type="button">All requests <span aria-hidden="true">⌄</span></button></div><div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Reference</th><th>Dataset</th><th>Requested by</th><th>Status</th><th>Download</th></tr></thead><tbody>{rows.map(([id, dataset, actor, status, download]) => <tr key={id}><td className="workspace-muted-cell"><Link className="workspace-record-link" href={`/app/exports/${id}`}>{id}</Link></td><td><strong>{dataset}</strong></td><td>{actor}</td><td><StatusBadge>{status}</StatusBadge></td><td>{download}</td></tr>)}</tbody></table></div></section>
-    </>
-  );
-}
-
-function SubscriptionScreen() {
-  return (
-    <>
-      <PageHeading eyebrow="ORGANIZATION" title="Subscription" description="A workspace for coverage, service status, and subscription administration." action="Submit payment evidence" actionHref="/app/subscription/new" />
-      <div className="workspace-inline-notice workspace-report-notice"><strong>Commercial details are not configured</strong><span>Plans, prices, limits, payment verification, and grace-period rules are still subject to validation.</span></div>
-      <section className="workspace-panel workspace-subscription-card"><div className="workspace-panel-heading"><div><span className="workspace-event-category">SAMPLE ORGANIZATION</span><h2>Subscription overview</h2><p>No live subscription information is connected to this preview.</p></div><span className="workspace-status workspace-status-preview">Preview only</span></div><div className="workspace-subscription-grid"><div><span>Subscription status</span><strong>Not connected</strong></div><div><span>Plan and limits</span><strong>Pending commercial decision</strong></div><div><span>Coverage</span><strong>To be configured</strong></div><div><span>Renewal / expiry</span><strong>Not available</strong></div><div><span>Payment status</span><strong>Not connected</strong></div><div><span>Entitlements</span><strong>Not evaluated</strong></div></div><button className="workspace-primary-button" disabled title="Available after backend and commercial validation" type="button">Manage subscription</button></section>
-      <section aria-labelledby="subscription-lifecycle-title" className="workspace-panel workspace-subscription-lifecycle"><div className="workspace-panel-heading"><div><h2 id="subscription-lifecycle-title">Lifecycle states</h2><p>Illustrative labels; real transitions and restrictions are not configured.</p></div></div><div className="workspace-lifecycle-states">{["Pending", "Active", "Grace period", "Restricted", "Cancelled"].map((state) => <span key={state}>{state}</span>)}</div><div className="workspace-inline-notice"><strong>Restricted does not mean deleted</strong><span>If a restriction policy is approved, explain affected capabilities and recovery steps without implying that organization records have been removed.</span></div></section>
-      <div className="workspace-inline-notice"><strong>Access remains separate</strong><span>Paying for a subscription does not grant access to organization or member records.</span></div>
-    </>
-  );
-}
-
-function SettingsScreen() {
-  return (
-    <>
-      <PageHeading eyebrow="ORGANIZATION" title="Settings" description="Organization profile and workspace configuration layouts." />
-      <div className="workspace-section-caption"><span>Settings preview</span><span>Values shown are illustrative and are not saved</span></div>
-      <div className="workspace-settings-layout"><nav aria-label="Settings sections" className="workspace-panel workspace-settings-nav"><Link aria-current="page" href="/app/settings">Organization profile</Link><Link href="/app/structure">Structure</Link><Link href="/app/assignments">Assignments and roles</Link><Link href="/app/notifications">Preferences</Link></nav><section className="workspace-panel workspace-settings-panel" id="profile"><div className="workspace-panel-heading"><div><h2>Organization profile</h2><p>Basic organization information and locale.</p></div><button className="workspace-select-button" disabled type="button">Edit profile</button></div><dl className="workspace-settings-list"><div><dt>Organization name</dt><dd>Sample Church</dd></div><div><dt>Organization type</dt><dd>Independent church</dd></div><div><dt>Time zone</dt><dd>Africa / Lusaka</dd></div><div><dt>Preferred language</dt><dd>English</dd></div><div><dt>Organization status</dt><dd><StatusBadge>Preview</StatusBadge></dd></div></dl><div className="workspace-inline-notice"><strong>Changes are disabled</strong><span>Organization creation, updates, hierarchy, and assignment management require approved policies and backend workflows.</span></div></section></div>
-    </>
-  );
-}
-
-function OrganizationSetupScreen() {
-  const steps = [
-    ["01", "Organization details", "Name, type, country, and primary contact", "Draft"],
-    ["02", "Authority verification", "Confirm the representative may act for the organization", "Not started"],
-    ["03", "Tenant boundary", "Determine ownership and data-governance scope", "Not started"],
-    ["04", "Initial assignment", "Establish access through an approved process", "Blocked"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ADMINISTRATION" title="Organization setup" description="A guided setup layout that separates identity, verification, and access." action="Start setup" actionHref="/app/organization-setup/new" />
-      <div className="workspace-section-caption"><span>Onboarding preview</span><span>No organization will be created or activated</span></div>
-      <div className="workspace-admin-card-grid">
-        <article className="workspace-panel workspace-admin-card"><span className="workspace-admin-card-icon">＋</span><div><h2>Start with organization details</h2><p>Capture the proposed organization and representative without granting access.</p></div><Link href="/app/organization-setup/new">Open form →</Link></article>
-        <article className="workspace-panel workspace-admin-card"><span className="workspace-admin-card-icon">⌑</span><div><h2>Review requirements first</h2><p>Organization type, tenant ownership, and verification rules need final approval.</p></div><Link href="/app/settings">View settings →</Link></article>
-      </div>
-      <section aria-label="Organization setup stages" className="workspace-panel workspace-list-panel workspace-admin-table">
-        <div className="workspace-list-toolbar"><div><h2>Setup stages</h2><p>Illustrative sequence · state is not persisted</p></div></div>
-        <div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Step</th><th>Stage</th><th>Purpose</th><th>Status</th></tr></thead><tbody>{steps.map(([number, title, purpose, status]) => <tr key={number}><td className="workspace-muted-cell">{number}</td><td><strong>{title}</strong></td><td>{purpose}</td><td><StatusBadge>{status}</StatusBadge></td></tr>)}</tbody></table></div>
-      </section>
-      <div className="workspace-inline-notice"><strong>No activation implied</strong><span>Completing a form must not create an active organization, collapse tenant boundaries, or grant an initial administrator role without approved checks.</span></div>
-    </>
-  );
-}
-
-function StructureScreen() {
-  const relationships = [
-    ["Sample Regional Fellowship", "Governing relationship", "Relationship preview only"],
-    ["Sample Church", "Parent organization", "Tenant boundary remains separate"],
-    ["Sample North Congregation", "Branch of Sample Church", "No inherited record access"],
-    ["Sample East Congregation", "Branch of Sample Church", "No inherited record access"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ADMINISTRATION" title="Organization structure" description="A relationship view that keeps governance structure separate from data access." action="Propose relationship" actionHref="/app/organization-setup/new" />
-      <div className="workspace-section-caption"><span>Structure preview</span><span>Relationships are illustrative, not authoritative</span></div>
-      <section aria-label="Sample organization relationships" className="workspace-panel workspace-structure-preview">
-        <div className="workspace-structure-tree">{relationships.map(([name, relationship, note], index) => <div className={`workspace-structure-node${index > 0 ? " workspace-structure-node-child" : ""}`} key={name}><span aria-hidden="true">{index === 0 ? "D" : index === 1 ? "C" : "B"}</span><span><strong>{name}</strong>{relationship} · {note}</span><StatusBadge>Preview</StatusBadge></div>)}</div>
-      </section>
-      <div className="workspace-inline-notice"><strong>Structure is not authority</strong><span>Hierarchy links do not automatically grant access to subordinate organization data, member records, or subscription administration.</span></div>
-    </>
-  );
-}
-
-
-function DuplicatesScreen() {
-  return (
-    <>
-      <PageHeading eyebrow="PEOPLE · DATA QUALITY" title="Duplicate review" description="Review possible matches without merging records automatically." />
-      <div className="workspace-section-caption"><span>Human review queue preview</span><span>Candidate signals are illustrative only</span></div>
-      <section className="workspace-panel workspace-list-panel"><div className="workspace-list-toolbar"><div><h2>Potential matches</h2><p>Sample candidates · no real person data is included</p></div><button className="workspace-select-button" disabled type="button">Needs review <span aria-hidden="true">⌄</span></button></div><div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Review</th><th>Candidate A</th><th>Candidate B</th><th>Signal</th><th>Status</th></tr></thead><tbody><tr><td className="workspace-muted-cell"><Link className="workspace-record-link" href="/app/duplicates/DUP-0042">DUP-0042</Link></td><td><strong>Sample member 02</strong></td><td><strong>Sample member 08</strong></td><td>Similar name</td><td><StatusBadge>Review</StatusBadge></td></tr><tr><td className="workspace-muted-cell"><Link className="workspace-record-link" href="/app/duplicates/DUP-0043">DUP-0043</Link></td><td><strong>Sample member 05</strong></td><td><strong>Sample member 09</strong></td><td>Similar contact (sample)</td><td><StatusBadge>Review</StatusBadge></td></tr></tbody></table></div></section>
-      <div className="workspace-inline-notice"><strong>No automatic merge</strong><span>Potential matches must be resolved by an authorized human. A merge, if ever approved, needs a reversible, audited workflow and concurrency safeguards.</span></div>
-    </>
-  );
-}
-
-function AuditScreen() {
-  const rows = [
-    ["08 Nov 2026 · 10:14", "Assignment reviewed", "Sample account 01", "Illustrative event"],
-    ["07 Nov 2026 · 16:42", "Organization profile viewed", "Sample account 02", "Illustrative event"],
-    ["06 Nov 2026 · 09:20", "Membership request reviewed", "Sample account 02", "Illustrative event"],
-    ["04 Nov 2026 · 14:08", "Sign-in security changed", "Sample account 03", "Illustrative event"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ADMINISTRATION" title="Activity history" description="A traceability view for important organization actions." />
-      <div className="workspace-section-caption"><span>Audit screen preview</span><span>Examples are not audit evidence and are not persisted</span></div>
-      <div className="workspace-audit-summary"><span aria-hidden="true">⌑</span><p><strong>Audit records are protected data.</strong> The live system must source this history from append-only, server-generated events and must never imply that UI preview entries are authoritative.</p></div>
-      <section className="workspace-panel workspace-list-panel"><div className="workspace-list-toolbar"><div><h2>Recent activity</h2><p>Sample event names only · no sensitive details shown</p></div><button className="workspace-select-button" disabled type="button">Last 30 days <span aria-hidden="true">⌄</span></button></div><div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Time</th><th>Activity</th><th>Actor</th><th>Source</th></tr></thead><tbody>{rows.map(([time, activity, actor, source]) => <tr key={time}><td className="workspace-muted-cell">{time}</td><td><strong>{activity}</strong></td><td>{actor}</td><td><StatusBadge>{source}</StatusBadge></td></tr>)}</tbody></table></div></section>
-      <div className="workspace-inline-notice"><strong>Privacy and integrity</strong><span>Define event retention, field redaction, actor visibility, privileged audit access, and tamper-resistance before connecting this view.</span></div>
-    </>
-  );
-}
-
 function ProfileScreen() {
   return <AccountProfileScreen />;
-}
-
-function NotificationsScreen() {
-  const preferences = [
-    ["Account security", "Sign-in, recovery, and security changes", "Always on"],
-    ["Membership activity", "Updates for requests and transfers you are authorized to review", "Preview only"],
-    ["Events and gatherings", "Event updates relevant to your organization", "Preview only"],
-    ["Announcements", "Organization communications and publication updates", "Preview only"],
-  ];
-  return (
-    <>
-      <PageHeading eyebrow="ACCOUNT" title="Notifications" description="Choose how you receive eligible updates and reminders." />
-      <div className="workspace-section-caption"><span>Notification preference preview</span><span>Controls are illustrative and cannot be changed</span></div>
-      <section aria-labelledby="notification-inbox-title" className="workspace-panel workspace-notification-inbox">
-        <div className="workspace-panel-heading"><div><h2 id="notification-inbox-title">Recent notifications</h2><p>Sample inbox items · no real event or recipient data</p></div><span className="workspace-status workspace-status-preview">Preview</span></div>
-        {[["Membership request reviewed", "A sample request status changed.", "Today · 09:20"], ["Community gathering reminder", "An illustrative event is coming up.", "Yesterday · 16:40"], ["Account security", "Security notices are handled separately from optional updates.", "08 Nov · 11:10"]].map(([title, detail, time], index) => <div className="workspace-notification-row" key={title}><span className={`workspace-notification-symbol workspace-notification-symbol-${index + 1}`} aria-hidden="true">{["✓", "▦", "⌑"][index]}</span><span className="workspace-notification-copy"><strong>{title}</strong><small>{detail}</small></span><span className="workspace-notification-state">{time}</span><button aria-label={`Open ${title}`} className="workspace-row-more" disabled type="button">→</button></div>)}
-      </section>
-      <section className="workspace-panel workspace-notification-panel"><div className="workspace-panel-heading"><div><h2>Notification preferences</h2><p>Security-critical account notices remain separate from optional messages.</p></div></div>{preferences.map(([title, description, status], index) => <div className="workspace-notification-row" key={title}><span className={`workspace-notification-symbol workspace-notification-symbol-${index + 1}`} aria-hidden="true">{["✓", "↗", "▦", "✉"][index]}</span><span className="workspace-notification-copy"><strong>{title}</strong><small>{description}</small></span><span className="workspace-notification-state">{status}</span><button aria-checked={index === 0} aria-label={`${title} notifications`} className="workspace-toggle-preview" disabled role="switch" type="button"><span /></button></div>)}</section>
-      <div className="workspace-inline-notice"><strong>Preferences are not saved</strong><span>Delivery channels, organization-specific subscriptions, and preference storage will be wired after notification policy is finalized.</span></div>
-    </>
-  );
 }
 
 function SecurityScreen() {
@@ -548,20 +309,8 @@ const screenBySlug: Record<string, () => React.JSX.Element> = {
   requests: RequestsScreen,
   transfers: TransfersScreen,
   attendance: AttendanceScreen,
-  events: EventsScreen,
-  ministries: MinistriesScreen,
-  communications: CommunicationsScreen,
-  reports: ReportsScreen,
-  subscription: SubscriptionScreen,
-  settings: SettingsScreen,
-  "organization-setup": OrganizationSetupScreen,
-  structure: StructureScreen,
   assignments: AssignmentsScreen,
-  duplicates: DuplicatesScreen,
-  audit: AuditScreen,
-  exports: ExportsScreen,
   profile: ProfileScreen,
-  notifications: NotificationsScreen,
   security: SecurityScreen,
 };
 
