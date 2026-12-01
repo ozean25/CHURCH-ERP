@@ -1210,6 +1210,46 @@ Development and automated tests must use synthetic data rather than copied produ
 
 Database backups, replicas, monitoring and support systems must be assessed for applicable data-residency requirements before real church data is introduced.
 
+## 13.1 Account and authentication tables (review, 2026-12-01)
+
+Ten tables have no row-level security: `user_accounts`, `user_sessions`,
+`email_verification_challenges`, `password_recovery_challenges`,
+`email_change_challenges`, `mfa_credentials`, `mfa_recovery_codes`,
+`mfa_login_challenges`, `auth_rate_limit_buckets` and `audit_events`. Every
+tenant-scoped table has forced RLS.
+
+**Why the account tables are not tenant-scoped.** An account belongs to a
+person, not a tenant: one account can hold assignments in several tenants, and
+sign-in, registration, verification and recovery happen before any tenant or
+organization context exists (the account is found by email or token digest).
+A tenant policy cannot apply to them. Account-scoped RLS (`id =
+app.user_account_id`) would need every pre-authentication lookup moved into
+`SECURITY DEFINER` functions; that is a large change with its own risks and is
+not justified while the controls below hold.
+
+**Controls in place.**
+
+- Secrets are never stored in usable form: passwords are Argon2id hashes,
+  session and link tokens are SHA-256 digests, recovery codes are digests, and
+  TOTP secrets are AES-256-GCM encrypted with a key outside the database.
+- All access is through the API's authentication services; no tenant-facing
+  endpoint reads these tables directly, and responses never include hashes,
+  digests or secrets.
+- Least privilege (migration `20261201110000_least_privilege_accounts_audit`):
+  the runtime role cannot `DELETE` accounts or sessions (sessions end by
+  `revoked_at`); the audit log is append-only for the application (`INSERT`
+  only, no `SELECT`, `UPDATE` or `DELETE`), so a defect elsewhere cannot list
+  another tenant's audit events. A PostgreSQL test asserts these privileges.
+
+**Remaining risk and follow-up.** The runtime role can still read account and
+credential rows for any account, so a SQL-injection or query-construction
+defect in the API could expose hashes or digests (not usable secrets). Prisma's
+parameterised queries and the tagged-template raw queries used throughout keep
+this risk low. Before an activity-history (audit) screen is built, add a
+tenant-scoped RLS read policy to `audit_events` and only then grant `SELECT`.
+Revisit account-scoped RLS if a feature ever needs to read account data
+outside the authentication services.
+
 # 14. Implementation Order
 
 The database should be implemented incrementally in the following order.
@@ -1283,7 +1323,7 @@ The following matters must be resolved before the corresponding functionality is
 | DB-06 | Active primary membership | Define the precise invariant and enforcement mechanism |
 | DB-07 | Role customization | Define system-role protection and custom-role ownership |
 | DB-08 | Subscription entitlement versioning | Define plan changes and historical subscription behavior |
-| DB-09 | Audit-event consistency | Select transactional capture or outbox strategy for relevant operations |
+| DB-09 | Audit-event consistency | Select transactional capture or outbox strategy for relevant operations (events are written in the same transaction as the change; the audit log is append-only for the application, section 13.1) |
 | DB-10 | File storage | Verify private storage, scanning, retention and residency |
 | DB-11 | Data retention | Verify category-specific requirements |
 | DB-12 | Migration tooling | Confirm Prisma version, schema location and deployment process |

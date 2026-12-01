@@ -1,5 +1,5 @@
 import { createHmac, createHash, randomUUID } from 'node:crypto';
-import { UserAccountStatus } from '@prisma/client';
+import { PrismaClient, UserAccountStatus } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
@@ -19,10 +19,14 @@ import { SessionService } from './session.service';
 import { VerificationEmailService } from './verification-email.service';
 
 const testDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
+// The application may neither delete accounts nor read the audit log; the
+// migration role cleans up and inspects audit events.
+const setupDatabaseUrl = process.env.TENANT_ISOLATION_SETUP_DATABASE_URL;
 const rateLimitSecret = 'registration-integration-secret-32-bytes';
 
 describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
   let prisma: PrismaService | undefined;
+  let setup: PrismaClient | undefined;
   let service: RegistrationService | undefined;
   let verificationToken: string | undefined;
   let recoveryToken: string | undefined;
@@ -66,6 +70,11 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       datasources: { db: { url: testDatabaseUrl } },
     });
     await prisma.$connect();
+    if (!setupDatabaseUrl) {
+      throw new Error('Registration integration setup database URL is required.');
+    }
+    setup = new PrismaClient({ datasources: { db: { url: setupDatabaseUrl } } });
+    await setup.$connect();
 
     const [identity] = await prisma.$queryRaw<
       Array<{ role: string; database_name: string; bypass_rls: boolean }>
@@ -102,7 +111,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
 
   afterAll(async () => {
     try {
-      await prisma?.userSession.deleteMany({
+      await setup?.userSession.deleteMany({
         where: { userAccount: { email } },
       });
       await prisma?.passwordRecoveryChallenge.deleteMany({
@@ -111,7 +120,10 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
       await prisma?.emailChangeChallenge.deleteMany({
         where: { userAccount: { id: testAccountId } },
       });
-      await prisma?.userAccount.deleteMany({
+      await setup?.auditEvent.deleteMany({
+        where: { OR: [{ actorAccountId: testAccountId }, { targetId: testAccountId }] },
+      });
+      await setup?.userAccount.deleteMany({
         where: { id: testAccountId, email: { in: [email, changedEmail] } },
       });
       await prisma?.emailVerificationChallenge.deleteMany({ where: { email } });
@@ -167,7 +179,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
         where: { key: { in: keys } },
       });
     } finally {
-      await prisma?.$disconnect();
+      await Promise.all([prisma?.$disconnect(), setup?.$disconnect()]);
     }
   });
 
@@ -535,7 +547,7 @@ describe.skipIf(!testDatabaseUrl)('PostgreSQL-backed registration', () => {
 
     await expect(sessions.getActiveSession(login.token)).resolves.toBeNull();
 
-    const events = await prisma!.auditEvent.findMany({
+    const events = await setup!.auditEvent.findMany({
       where: { targetType: 'user_account', targetId: account!.id },
       select: { eventType: true, actorAccountId: true },
     });
