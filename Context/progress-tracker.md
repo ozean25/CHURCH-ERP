@@ -242,7 +242,7 @@ DEC-116–DEC-119. Each increment on its own branch.
 |---|---|---|
 | CM1 | Database: announcements (church, ministry or staff audience; Draft → Published → Withdrawn), notifications (own-only reads, duplicate-safe), email preferences and an email outbox (one message per recipient, idempotency key, bounded attempts); RLS and PostgreSQL tests | Complete |
 | CM2 | API: announcements (publish rights as DEC-116), notification creation for every DEC-118 trigger, inbox (list, unread count, mark read) and preferences | Complete |
-| CM3 | Email delivery: outbox worker with bounded retries and backoff, templates, preferences honoured, failures observable | Not started |
+| CM3 | Email delivery: outbox worker with bounded retries and backoff, templates, preferences honoured, failures observable | Complete |
 | CM4 | UI: announcements, notification bell and inbox, email preferences on Account security | Not started |
 | CM5 | Real-API browser tests including emails captured by the test mail sink | Not started |
 
