@@ -24,6 +24,9 @@ const P = PERMISSION;
 const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
   [R.ORGANIZATION_ADMINISTRATOR]: [
     P.ORGANIZATION_READ,
+    P.ORGANIZATION_PROFILE_READ,
+    P.ORGANIZATION_UPDATE,
+    P.ORGANIZATION_UNIT_CREATE,
     P.MEMBER_READ,
     P.ORGANIZATION_ASSIGNMENT_READ,
     P.ORGANIZATION_ASSIGNMENT_CREATE,
@@ -38,6 +41,7 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
   ],
   [R.PASTOR_CHURCH_LEADER]: [
     P.ORGANIZATION_READ,
+    P.ORGANIZATION_PROFILE_READ,
     P.MEMBER_READ,
     P.ATTENDANCE_SUMMARY_READ,
     P.ATTENDANCE_RECORD,
@@ -53,6 +57,7 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
   ],
   [R.MEMBERSHIP_SECRETARY]: [
     P.MEMBER_READ,
+    P.ORGANIZATION_PROFILE_READ,
     P.MEMBER_CREATE,
     P.MEMBER_UPDATE,
     P.MEMBERSHIP_STATUS_MANAGE,
@@ -80,7 +85,7 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
   [R.FINANCE_APPROVER]: [],
   [R.MINISTRY_LEADER]: [P.MINISTRY_READ, P.EVENT_READ],
   [R.COMMUNICATIONS_OFFICER]: [P.MINISTRY_READ, P.EVENT_READ],
-  [R.READ_ONLY_AUDITOR]: [P.ORGANIZATION_READ, P.MEMBER_READ, P.ATTENDANCE_SUMMARY_READ, P.MINISTRY_READ, P.EVENT_READ],
+  [R.READ_ONLY_AUDITOR]: [P.ORGANIZATION_READ, P.ORGANIZATION_PROFILE_READ, P.MEMBER_READ, P.ATTENDANCE_SUMMARY_READ, P.MINISTRY_READ, P.EVENT_READ],
   [R.MEMBER]: [],
 };
 
@@ -196,6 +201,13 @@ describe('authorization matrix', () => {
     for (const role of ASSIGNABLE_ROLES) {
       expect(roleHasPermission(role, P.MINISTRY_READ)).toBe(true);
     }
+  });
+
+  it('lets only Organization Administrators edit the organization and create units (DEC-112, DEC-113)', () => {
+    expect(rolesWithAnyPermission(P.ORGANIZATION_UPDATE, P.ORGANIZATION_UNIT_CREATE)).toEqual([R.ORGANIZATION_ADMINISTRATOR]);
+    expect(rolesWithAnyPermission(P.ORGANIZATION_PROFILE_READ).sort()).toEqual(
+      [R.ORGANIZATION_ADMINISTRATOR, R.PASTOR_CHURCH_LEADER, R.MEMBERSHIP_SECRETARY, R.READ_ONLY_AUDITOR].sort(),
+    );
   });
 
   it('lets Administrators and Pastors manage every event, and every assignable role read events (DEC-108)', () => {

@@ -586,6 +586,8 @@ It lists only permissions that guard implemented operations:
 | Permission | Granted to |
 |---|---|
 | `organization.read` | Organization Administrator, Pastor/Church Leader, Read-only Auditor |
+| `organization.profile.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor: the full profile and the church's branches and congregations (names, types, status only; DEC-112, DEC-114). Everyone in the organization sees its name. |
+| `organization.update`, `organization.unit.create` | Organization Administrator (MFA; also enforced by RLS and the unit-creation function, DEC-112, DEC-113) |
 | `member.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor |
 | `membership.request.read` / `.verify` / `.approve` / `.reject` | Membership Secretary |
 | `member.create`, `member.update`, `membership.status.manage`, `membership.history.read` | Membership Secretary (DEC-087–DEC-090) |

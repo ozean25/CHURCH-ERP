@@ -72,6 +72,12 @@ export const EVENT_AUDIT_EVENT = {
   CANCELLED: 'event.cancelled',
 } as const;
 
+/** Organization management (DEC-112, DEC-113). */
+export const ORGANIZATION_AUDIT_EVENT = {
+  PROFILE_UPDATED: 'organization.profile.updated',
+  UNIT_CREATED: 'organization.unit.created',
+} as const;
+
 export const ORGANIZATION_ASSIGNMENT_AUDIT_EVENT = {
   CREATED: 'organization.assignment.created',
   REVOKED: 'organization.assignment.revoked',
@@ -91,6 +97,8 @@ export type MinistryAuditEvent =
   (typeof MINISTRY_AUDIT_EVENT)[keyof typeof MINISTRY_AUDIT_EVENT];
 export type EventAuditEvent =
   (typeof EVENT_AUDIT_EVENT)[keyof typeof EVENT_AUDIT_EVENT];
+export type OrganizationAuditEvent =
+  (typeof ORGANIZATION_AUDIT_EVENT)[keyof typeof ORGANIZATION_AUDIT_EVENT];
 export type OrganizationAssignmentAuditEvent =
   (typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT)[keyof typeof ORGANIZATION_ASSIGNMENT_AUDIT_EVENT];
 
@@ -103,7 +111,8 @@ export type AuditEventInput = {
     | MemberRecordAuditEvent
     | AttendanceAuditEvent
     | MinistryAuditEvent
-    | EventAuditEvent;
+    | EventAuditEvent
+    | OrganizationAuditEvent;
   tenantId?: string | null;
   organizationId?: string | null;
   actorAccountId?: string | null;
