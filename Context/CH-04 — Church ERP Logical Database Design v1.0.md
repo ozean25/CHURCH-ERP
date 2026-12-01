@@ -1129,6 +1129,35 @@ DEC-112–DEC-115):
   first Organization Administrator, in one transaction; names are unique
   (case-insensitive) within the tenant, serialized per tenant.
 
+Communications (migration `20261201150000_communications`; DEC-116–DEC-119):
+
+- `announcements` (church, one ministry, or staff) follow the events model:
+  organization-wide readers and the ministry's leaders see every one; the
+  audience sees published ones only (`app_current_account_is_staff()` for the
+  staff audience). Administrators, Pastors and Communications Officers write
+  to any audience, a ministry's leaders to their ministry, behind
+  `app.announcement_action`. A trigger sets publication and withdrawal facts,
+  freezes content and the email choice once published (it has been
+  delivered), refuses unpublishing and makes withdrawal (3–500 character
+  reason) final. No deletes.
+- `notifications` are read and marked read (only `read_at`) by their
+  recipient, with no organization context, across organizations. The API
+  creates them in the cause's organization with `app.notification_action`,
+  only for an account connected to it
+  (`app_account_connected_to_organization()`: any assignment, current or past,
+  or a linked membership). `(recipient, dedupe_key)` is unique, so a retried
+  cause adds nothing. Links must stay under `/app`.
+- `email_preferences` are each account's own (announcement and event emails).
+- `email_outbox` holds one message per recipient with a unique idempotency
+  key. The application may only insert pending messages (same connection rule)
+  and cannot read the queue. `email_outbox_claim(limit)` (definer) marks
+  opted-out messages `SKIPPED`, gives up on messages with five attempts, then
+  locks due messages with `FOR UPDATE SKIP LOCKED`, counts the attempt and
+  pushes the next try back exponentially (5, 10, 20, 40 minutes), returning
+  only verified, active recipients' addresses. `email_outbox_complete(id,
+  sent, error)` records `SENT`, or the bounded error and `FAILED` after the
+  fifth attempt.
+
 # 9. Uniqueness, Indexing and Performance
 
 ## 9.1 Uniqueness rules
