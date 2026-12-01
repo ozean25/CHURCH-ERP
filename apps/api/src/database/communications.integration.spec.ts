@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { MembershipStatus, OrganizationRole, Prisma, PrismaClient, UserAccountStatus } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConfigService } from '@nestjs/config';
+import { EmailOutboxWorker } from '../communications/email-outbox.worker';
+import { startSmtpSink } from '../test-support/smtp-sink';
 import { PrismaService } from './prisma.service';
 
 const runtimeDatabaseUrl = process.env.TENANT_ISOLATION_TEST_DATABASE_URL;
@@ -387,6 +390,70 @@ describe.skipIf(!enabled)('communications (PostgreSQL)', () => {
       );
       await expect(claim()).resolves.toEqual(expect.not.arrayContaining([expect.objectContaining({ id: stuck.id })]));
       await expect(outboxRow(key('e8'))).resolves.toMatchObject({ status: 'FAILED', lastError: 'Gave up after 5 attempts' });
+    });
+  });
+
+  // In this file, after the outbox tests above: the worker claims every due
+  // message in the database, so it must not run in parallel with them.
+  describe('email worker (DEC-117, DEC-119)', () => {
+    const worker = (settings: Record<string, string | undefined>) =>
+      new EmailOutboxWorker(runtime, { get: (name: string) => settings[name] } as unknown as ConfigService);
+
+    it('sends each due message once to its recipient, honouring preferences', async () => {
+      const sink = await startSmtpSink();
+      try {
+        await enqueue(account.secretary, key('w1'));
+        await enqueue(account.member, key('w2')); // announcement emails turned off above
+        await enqueue(account.member, key('w3'), 'EVENT');
+        await asOperator((transaction) =>
+          transaction.emailOutbox.updateMany({ where: { idempotencyKey: { in: [key('w1'), key('w2'), key('w3')] } }, data: { nextAttemptAt: new Date(Date.now() - 1000) } }),
+        );
+        const sender = worker({ SMTP_URL: `smtp://127.0.0.1:${sink.port}`, EMAIL_FROM: 'Church ERP <noreply@example.test>' });
+        const [first, concurrent] = await Promise.all([sender.runOnce(), sender.runOnce()]);
+        expect(concurrent).toBe(first); // one pass, shared
+        expect(first.failed).toBe(0);
+
+        const delivered = sink.messages.filter(({ to }) => to.some((address) => address.startsWith('comms-')));
+        expect(delivered.map(({ to }) => to)).toEqual(
+          expect.arrayContaining([[`comms-${account.secretary}@example.test`], [`comms-${account.member}@example.test`]]),
+        );
+        // One recipient per message, never a shared list.
+        expect(sink.messages.every(({ to }) => to.length === 1)).toBe(true);
+        await expect(outboxRow(key('w1'))).resolves.toMatchObject({ status: 'SENT' });
+        await expect(outboxRow(key('w2'))).resolves.toMatchObject({ status: 'SKIPPED' });
+        await expect(outboxRow(key('w3'))).resolves.toMatchObject({ status: 'SENT' });
+
+        const count = sink.messages.length;
+        await sender.runOnce();
+        expect(sink.messages.filter(({ to }) => to[0] === `comms-${account.secretary}@example.test`)).toHaveLength(1);
+        expect(sink.messages.length).toBeGreaterThanOrEqual(count);
+      } finally {
+        await sink.close();
+      }
+    }, 60_000);
+
+    it('records a failed delivery without addresses, and retries later', async () => {
+      const sink = await startSmtpSink();
+      const closedPort = sink.port;
+      await sink.close();
+      await enqueue(account.secretary, key('w4'));
+      await asOperator((transaction) =>
+        transaction.emailOutbox.update({ where: { idempotencyKey: key('w4') }, data: { nextAttemptAt: new Date(Date.now() - 1000) } }),
+      );
+      const result = await worker({ SMTP_URL: `smtp://127.0.0.1:${closedPort}`, EMAIL_FROM: 'noreply@example.test' }).runOnce();
+      expect(result.failed).toBeGreaterThanOrEqual(1);
+      const row = await outboxRow(key('w4'));
+      expect(row).toMatchObject({ status: 'PENDING', attempts: 1 });
+      // nodemailer reports a refused connection as ESOCKET during CONN.
+      expect(row.lastError).toMatch(/^ESOCKET CONN$|^ECONNREFUSED/);
+      expect(row.lastError).not.toMatch(/@/);
+      expect(row.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    }, 60_000);
+
+    it('uses up no attempts while the mail server is not configured', async () => {
+      await enqueue(account.secretary, key('w5'));
+      await expect(worker({}).runOnce()).resolves.toMatchObject({ skippedForConfiguration: true, claimed: 0 });
+      await expect(outboxRow(key('w5'))).resolves.toMatchObject({ status: 'PENDING', attempts: 0 });
     });
   });
 });

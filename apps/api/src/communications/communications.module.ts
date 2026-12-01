@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { AuthorizationModule } from '../authorization/authorization.module';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementsController, InboxController } from './communications.controller';
+import { EmailOutboxWorker } from './email-outbox.worker';
 import { InboxService } from './inbox.service';
 import { NotificationService } from './notification.service';
 
@@ -13,7 +14,7 @@ import { NotificationService } from './notification.service';
 @Module({
   imports: [AuthorizationModule],
   controllers: [AnnouncementsController, InboxController],
-  providers: [AnnouncementsService, InboxService, NotificationService],
+  providers: [AnnouncementsService, InboxService, NotificationService, EmailOutboxWorker],
   exports: [NotificationService],
 })
 export class CommunicationsModule {}

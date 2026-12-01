@@ -108,6 +108,15 @@ Password recovery and email-change verification require `SMTP_URL`,
 `EMAIL_FROM`, and `PUBLIC_APP_URL`. Configure them in the ignored `.env`.
 Recovery requests always return a generic response to avoid account
 enumeration; delivery failures are logged without exposing account status.
+
+Notification emails (DEC-117) are queued in the database and sent by a worker
+inside the API every 30 seconds, one message per recipient, using the same
+`SMTP_URL` and `EMAIL_FROM`. Each message is tried at most five times with
+exponential backoff; recipients who turned a category off are skipped. Failures
+are recorded on the outbox row as an error code only (no addresses). Set
+`EMAIL_WORKER=off` to stop sending from an instance, and
+`EMAIL_WORKER_INTERVAL_SECONDS` (1 to 3600) to change the interval. Several API
+instances can run the worker safely: each message is claimed by one of them.
 The local setup script generates separate `AUTH_RATE_LIMIT_SECRET` and
 `CSRF_SECRET` values (at least 32 bytes) and a 32-byte base64url
 `MFA_ENCRYPTION_KEY`. Provision all three as secrets in deployed environments.
