@@ -17,6 +17,8 @@ export type ApiStubs = Record<string, StubResponse | StubResponse[]>;
 const backgroundStubs: ApiStubs = {
   "GET /api/v1/notifications/unread-count": { status: 200, body: { unread: 0 } },
   "GET /api/v1/account/email-preferences": { status: 200, body: { announcementEmails: true, eventEmails: true } },
+  // Add member checks names before saving (DEC-121); no matches unless a test says so.
+  "POST /api/v1/duplicate-reviews/name-check": { status: 200, body: { matches: [] } },
 };
 
 export type RecordedRequest = {

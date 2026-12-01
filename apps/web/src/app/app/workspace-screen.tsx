@@ -18,6 +18,7 @@ import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { EventsScreen } from "./events-screens";
 import { MembersScreen } from "./members-screen";
 import { AnnouncementsScreen } from "./announcements-screens";
+import { DuplicatesScreen } from "./duplicates-screens";
 import { MinistriesScreen } from "./ministries-screens";
 import { NotificationsScreen } from "./notifications-screens";
 import { OrganizationSettingsScreen } from "./organization-screen";
@@ -310,6 +311,7 @@ const screenBySlug: Record<string, () => React.JSX.Element> = {
   attendance: AttendanceScreen,
   events: EventsScreen,
   announcements: AnnouncementsScreen,
+  duplicates: DuplicatesScreen,
   ministries: MinistriesScreen,
   notifications: NotificationsScreen,
   organization: OrganizationSettingsScreen,

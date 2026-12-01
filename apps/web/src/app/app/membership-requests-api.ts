@@ -9,6 +9,7 @@ export const MEMBERSHIP_REQUEST_STATUSES = [
   "INACTIVE",
   "TERMINATED",
   "REJECTED",
+  "MERGED",
 ] as const;
 
 export type MembershipRequestStatus =

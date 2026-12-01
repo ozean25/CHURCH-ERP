@@ -1,6 +1,7 @@
 "use client";
 
 import { AnnouncementCreateScreen, AnnouncementDetailScreen } from "./announcements-screens";
+import { DuplicateReviewScreen } from "./duplicates-screens";
 import { AttendanceRecordScreen, AttendanceSessionScreen } from "./attendance-screens";
 import { EventCreateScreen, EventDetailScreen } from "./events-screens";
 import { MemberCreateScreen } from "./member-create-screen";
@@ -40,5 +41,6 @@ export function WorkspaceRecordScreen({
   if (section === "ministries") return <MinistryDetailScreen ministryId={recordId} />;
   if (section === "events") return <EventDetailScreen eventId={recordId} />;
   if (section === "announcements") return <AnnouncementDetailScreen announcementId={recordId} />;
+  if (section === "duplicates") return <DuplicateReviewScreen reviewId={recordId} />;
   return null;
 }

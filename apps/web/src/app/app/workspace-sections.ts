@@ -32,6 +32,13 @@ export const workspaceSections: WorkspaceSection[] = [
     requiresAnyPermission: ["member.read", "member.read.own"],
   },
   {
+    slug: "duplicates",
+    label: "Possible duplicates",
+    icon: "duplicates",
+    description: "Records that may belong to the same person.",
+    requiresAnyPermission: ["duplicate.read"],
+  },
+  {
     slug: "requests",
     label: "Membership requests",
     icon: "requests",
@@ -130,4 +137,4 @@ export function isSectionVisible(
 export const formSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events", "announcements"];
 
 /** Sections with a live record page; the route returns 404 for any other. */
-export const recordSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events", "announcements"];
+export const recordSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events", "announcements", "duplicates"];
