@@ -12,6 +12,7 @@ import {
 import { Brand } from "@/components/brand";
 import { signInPath } from "../auth-navigation";
 import { useSignedOutElsewhere } from "../session-guard";
+import { NotificationBell } from "./notifications-screens";
 import { SignOutButton } from "./sign-out-button";
 import { ACTIVE_ORGANIZATION_KEY, API_BASE_URL } from "./workspace-context";
 import {
@@ -117,6 +118,10 @@ function NavigationIcon({ name }: { name: string }) {
       "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-9 4 1.5 3 3-.5-2.2 2.1.5 3-2.8-1.5-2.8 1.5.5-3-2.2-2.1 3 .5z",
     ministries:
       "m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5m-18 5 9 5 9-5",
+    announcements:
+      "M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zm12-1.5a4 4 0 0 1 0 7M18.5 6a7 7 0 0 1 0 12",
+    notifications:
+      "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 4a2 2 0 0 0 4 0",
     profile:
       "M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
     security:
@@ -493,6 +498,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <span aria-hidden="true" />
               {isAccountReadSection ? "Account status" : "Live data"}
             </span>
+            {accountEmail ? <NotificationBell /> : null}
             <Link className="workspace-topbar-account" href="/app/security">
               Account
             </Link>

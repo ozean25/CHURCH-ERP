@@ -2784,3 +2784,208 @@
   flex: 0 0 180px !important;
   min-width: 0 !important;
 }
+
+/* Communications (CM4) --------------------------------------------------------- */
+
+.notification-bell {
+  position: relative;
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: #234e70;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.notification-bell:hover {
+  border-color: #bfd0de;
+  background: #f5f8fb;
+}
+
+.notification-bell:focus-visible {
+  outline: 2px solid #234e70;
+  outline-offset: 2px;
+}
+
+.notification-bell-count {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 20px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #b4332a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.notification-list,
+.announcement-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notification-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0;
+}
+
+.notification-item-unread {
+  border-left: 4px solid #234e70;
+}
+
+.notification-link {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+  border-radius: inherit;
+  color: inherit;
+  padding: 14px 18px;
+}
+
+a.notification-link:hover strong {
+  color: #234e70;
+  text-decoration: underline;
+}
+
+a.notification-link:focus-visible {
+  outline: 2px solid #234e70;
+  outline-offset: -2px;
+}
+
+.notification-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notification-item-head strong {
+  color: #13283b;
+  font-size: 15px;
+}
+
+.notification-item:not(.notification-item-unread) .notification-item-head strong {
+  font-weight: 600;
+}
+
+.notification-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #234e70;
+}
+
+.notification-body,
+.announcement-excerpt {
+  color: #3e5064;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.notification-meta,
+.announcement-meta {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.notification-mark {
+  flex: 0 0 auto;
+  margin: 12px 14px 0 0;
+}
+
+.announcement-sections {
+  display: grid;
+  gap: 22px;
+}
+
+.announcement-card {
+  display: grid;
+  gap: 6px;
+  color: inherit;
+  padding: 14px 18px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.announcement-card:hover {
+  border-color: #bfd0de;
+  box-shadow: 0 10px 26px -16px rgb(16 36 56 / 45%);
+}
+
+.announcement-card:focus-visible {
+  outline: 2px solid #234e70;
+  outline-offset: 3px;
+}
+
+.announcement-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.announcement-card-head strong {
+  min-width: 0;
+  color: #13283b;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.announcement-card-withdrawn .announcement-card-head strong {
+  color: #526273;
+  text-decoration: line-through;
+}
+
+.announcement-status-draft {
+  background: #fbf1dc;
+  color: #7a5714;
+}
+
+.announcement-status-withdrawn {
+  background: #fbe9e6;
+  color: #8a2a1f;
+}
+
+.announcement-body {
+  margin-top: 16px;
+  color: #172b3a;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@media (max-width: 600px) {
+  .notification-item {
+    flex-wrap: wrap;
+  }
+
+  .notification-mark {
+    margin: 0 0 12px 18px;
+  }
+
+  .announcement-card-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-bell,
+  .announcement-card {
+    transition: none;
+  }
+}
