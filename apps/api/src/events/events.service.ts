@@ -5,7 +5,9 @@ import {
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
+  Optional,
 } from '@nestjs/common';
+import { NotificationService } from '../communications/notification.service';
 import { EventAudience, EventStatus, OrganizationStatus, Prisma, TenantStatus } from '@prisma/client';
 import { AuditService, EVENT_AUDIT_EVENT, EventAuditEvent } from '../auth/audit.service';
 import { localDayRange, instantToLocal, localToInstant } from '../attendance/organization-time';
@@ -68,6 +70,8 @@ export class EventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    /** Absent only in unit tests that construct the service directly. */
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   /** Events overlapping an inclusive local date range (the database decides which). */
@@ -173,6 +177,22 @@ export class EventsService {
   }
 
   async publish(context: OrganizationContext, eventId: string) {
+    const event = await this.publishEvent(context, eventId);
+    await this.notifications?.notify(
+      { tenantId: context.tenantId, organizationId: context.organizationId, actorAccountId: context.userAccountId },
+      event.ministry ? { kind: 'MINISTRY', ministryId: event.ministry.id } : { kind: 'CHURCH' },
+      {
+        category: 'EVENT',
+        title: `New event: ${event.title}`,
+        body: `${event.startsOn} ${event.startTime}–${event.endTime}${event.venue ? ` · ${event.venue}` : ''}`,
+        link: `/app/events/${event.id}`,
+        dedupeKey: `event:${event.id}:published`,
+      },
+    );
+    return event;
+  }
+
+  private async publishEvent(context: OrganizationContext, eventId: string) {
     this.requireRead(context);
     await this.inContext(context, true, async (transaction) => {
       const current = await this.find(transaction, context, eventId);
@@ -188,6 +208,26 @@ export class EventsService {
 
   /** DEC-109: needs a reason and is final. */
   async cancel(context: OrganizationContext, eventId: string, input: CancelEventDto) {
+    const event = await this.cancelEvent(context, eventId, input);
+    // Only people who could have seen it hear that it was cancelled.
+    if (event.publishedAt) {
+      await this.notifications?.notify(
+        { tenantId: context.tenantId, organizationId: context.organizationId, actorAccountId: context.userAccountId },
+        event.ministry ? { kind: 'MINISTRY', ministryId: event.ministry.id } : { kind: 'CHURCH' },
+        {
+          category: 'EVENT',
+          title: `Cancelled: ${event.title}`,
+          body: `${event.startsOn} ${event.startTime}. Reason: ${input.reason}`,
+          link: `/app/events/${event.id}`,
+          dedupeKey: `event:${event.id}:cancelled`,
+          email: { category: 'EVENT', subject: `Cancelled: ${event.title}` },
+        },
+      );
+    }
+    return event;
+  }
+
+  private async cancelEvent(context: OrganizationContext, eventId: string, input: CancelEventDto) {
     this.requireRead(context);
     await this.inContext(context, true, async (transaction) => {
       const current = await this.find(transaction, context, eventId);

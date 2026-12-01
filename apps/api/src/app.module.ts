@@ -1,4 +1,5 @@
 import { AttendanceModule } from './attendance/attendance.module';
+import { CommunicationsModule } from './communications/communications.module';
 import {
   MiddlewareConsumer,
   Module,
@@ -26,6 +27,7 @@ import { TenantModule } from './tenant/tenant.module';
     ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
     DatabaseModule,
     AttendanceModule,
+    CommunicationsModule,
     AuthModule,
     DashboardModule,
     EventsModule,
