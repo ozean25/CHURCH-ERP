@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Brand } from "@/components/brand";
 import { signInPath } from "../auth-navigation";
+import { useSignedOutElsewhere } from "../session-guard";
 import { SignOutButton } from "./sign-out-button";
 import { ACTIVE_ORGANIZATION_KEY, API_BASE_URL } from "./workspace-context";
 import {
@@ -208,6 +209,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const sidebarRef = useRef<HTMLElement>(null);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  useSignedOutElsewhere();
 
   useEffect(() => {
     const controller = new AbortController();

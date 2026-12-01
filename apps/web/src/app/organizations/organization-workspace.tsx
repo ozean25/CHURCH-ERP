@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Brand } from "@/components/brand";
+import { signInPath } from "../auth-navigation";
+import { useSignedOutElsewhere } from "../session-guard";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
@@ -121,8 +124,15 @@ function formatStatus(status: string) {
 }
 
 export function OrganizationWorkspace() {
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  useSignedOutElsewhere();
+
+  // Signed out (or the session ended): sign in, then come back here.
+  useEffect(() => {
+    if (isAuthenticated === false) router.replace(signInPath("/organizations"));
+  }, [isAuthenticated, router]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
   const [verifiedOrganization, setVerifiedOrganization] =

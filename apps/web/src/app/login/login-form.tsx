@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { PasswordInput } from "@/components/password-input";
 import { DEFAULT_SIGNED_IN_PATH, safeNextPath } from "../auth-navigation";
+import { announceAuthChange } from "../session-guard";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
@@ -121,6 +122,7 @@ export function LoginForm() {
         fail("Sign-in could not be confirmed. Please try again.");
         return;
       }
+      announceAuthChange("signed-in");
       router.replace(destination);
     } catch {
       fail("We could not reach the sign-in service. Check your connection and try again.");
@@ -163,6 +165,7 @@ export function LoginForm() {
         fail("Sign-in could not be confirmed. Please try again.");
         return;
       }
+      announceAuthChange("signed-in");
       router.replace(destination);
     } catch {
       fail("We could not reach the sign-in service. Check your connection and try again.");

@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Brand, BrandMark } from "@/components/brand";
+import { RedirectWhenSignedIn } from "../session-guard";
 import { RegistrationRequestForm } from "./registration-request-form";
 
 export default function RegisterPage() {
   return (
     <main className="login-page">
+      <RedirectWhenSignedIn />
       <section aria-labelledby="register-title" className="login-panel">
         <div className="login-brand-row">
           <Brand />
