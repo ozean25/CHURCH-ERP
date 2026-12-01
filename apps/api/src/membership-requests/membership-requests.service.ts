@@ -4,7 +4,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { NotificationService } from '../communications/notification.service';
 import {
   MembershipHistoryEvent,
   MembershipStatus,
@@ -96,6 +98,8 @@ export class MembershipRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    /** Absent only in unit tests that construct the service directly. */
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   async listRequestableOrganizations(
@@ -131,6 +135,29 @@ export class MembershipRequestsService {
   }
 
   async createRequest(
+    userAccountId: string,
+    request: CreateMembershipRequestDto,
+  ) {
+    const created = await this.submitRequest(userAccountId, request);
+    const [target] = await this.prisma.$queryRaw<Array<{ tenant_id: string }>>`
+      SELECT "tenant_id" FROM public.resolve_requestable_organization(${created.organizationId}::uuid)
+    `;
+    if (target) {
+      await this.notifications?.notify(
+        { tenantId: target.tenant_id, organizationId: created.organizationId, actorAccountId: userAccountId },
+        { kind: 'SECRETARIES' },
+        {
+          category: 'WORK_QUEUE',
+          title: 'A new membership request is waiting for review',
+          link: `/app/requests/${created.id}`,
+          dedupeKey: `membership-request:${created.id}:submitted`,
+        },
+      );
+    }
+    return created;
+  }
+
+  private async submitRequest(
     userAccountId: string,
     request: CreateMembershipRequestDto,
   ) {
@@ -580,6 +607,21 @@ export class MembershipRequestsService {
   }
 
   async approveRequest(context: OrganizationContext, requestId: string) {
+    const decided = await this.approveRequestDecision(context, requestId);
+    await this.notifications?.notify(
+      { tenantId: context.tenantId, organizationId: context.organizationId, actorAccountId: context.userAccountId },
+      { membershipId: decided.id },
+      {
+        category: 'MEMBERSHIP',
+        title: 'Your membership request was approved',
+        link: '/app/requests',
+        dedupeKey: `membership-request:${decided.id}:approved`,
+      },
+    );
+    return decided;
+  }
+
+  private async approveRequestDecision(context: OrganizationContext, requestId: string) {
     return this.transitionRequest(
       context,
       requestId,
@@ -592,6 +634,21 @@ export class MembershipRequestsService {
   }
 
   async rejectRequest(context: OrganizationContext, requestId: string) {
+    const decided = await this.rejectRequestDecision(context, requestId);
+    await this.notifications?.notify(
+      { tenantId: context.tenantId, organizationId: context.organizationId, actorAccountId: context.userAccountId },
+      { membershipId: decided.id },
+      {
+        category: 'MEMBERSHIP',
+        title: 'Your membership request was not approved',
+        link: '/app/requests',
+        dedupeKey: `membership-request:${decided.id}:rejected`,
+      },
+    );
+    return decided;
+  }
+
+  private async rejectRequestDecision(context: OrganizationContext, requestId: string) {
     return this.transitionRequest(
       context,
       requestId,

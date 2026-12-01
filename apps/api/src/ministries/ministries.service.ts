@@ -4,8 +4,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { NotificationService } from '../communications/notification.service';
 import {
   MembershipStatus,
   MinistryParticipationEnd,
@@ -103,7 +105,18 @@ export class MinistriesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly rateLimit: AuthRateLimitService,
+    /** Absent only in unit tests that construct the service directly. */
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
+
+  /** DEC-118, after the change has committed. */
+  private notify(context: OrganizationContext, ministryId: string, audience: { accounts: string[] } | { membershipId: string }, title: string, dedupeKey: string) {
+    return this.notifications?.notify(
+      { tenantId: context.tenantId, organizationId: context.organizationId, actorAccountId: context.userAccountId },
+      audience,
+      { category: 'MINISTRY', title, link: `/app/ministries/${ministryId}`, dedupeKey },
+    );
+  }
 
   /** Ministries the caller may see (the database decides which). */
   async list(context: OrganizationContext, query: ListMinistriesQueryDto) {
@@ -226,7 +239,7 @@ export class MinistriesService {
       [{ value: context.userAccountId, limit: LEADER_ADD_RATE_LIMIT.limit }],
       LEADER_ADD_RATE_LIMIT.windowSeconds,
     );
-    await this.inContext(context, true, async (transaction) => {
+    const named = await this.inContext(context, true, async (transaction) => {
       const ministry = await this.findMinistry(transaction, context, ministryId);
       if (ministry.archivedAt) throw new ConflictException(MINISTRY_ARCHIVED_MESSAGE);
       const target = await transaction.userAccount.findUnique({
@@ -257,15 +270,21 @@ export class MinistriesService {
       await this.record(transaction, context, MINISTRY_AUDIT_EVENT.LEADER_ADDED, 'ministry_leader', leaderId, {
         ministryId: ministry.id,
       });
+      return { leaderId, accountId: target.id, name: ministry.name };
     });
+    await this.notify(context, ministryId, { accounts: [named.accountId] }, `You now lead ${named.name}`, `ministry-leader:${named.leaderId}:added`);
     return this.get(context, ministryId);
   }
 
   async removeLeader(context: OrganizationContext, ministryId: string, leaderId: string) {
     this.requireAny(context, [PERMISSION.MINISTRY_MANAGE]);
-    await this.inContext(context, true, async (transaction) => {
+    const removed = await this.inContext(context, true, async (transaction) => {
       const ministry = await this.findMinistry(transaction, context, ministryId);
       if (ministry.archivedAt) throw new ConflictException(MINISTRY_ARCHIVED_MESSAGE);
+      const leader = await transaction.ministryLeader.findFirst({
+        where: this.scope(context, { id: leaderId, ministryId: ministry.id, removedAt: null }),
+        select: { userAccountId: true },
+      });
       try {
         const updated = await transaction.ministryLeader.updateMany({
           where: this.scope(context, { id: leaderId, ministryId: ministry.id, removedAt: null }),
@@ -278,7 +297,11 @@ export class MinistriesService {
       await this.record(transaction, context, MINISTRY_AUDIT_EVENT.LEADER_REMOVED, 'ministry_leader', leaderId, {
         ministryId: ministry.id,
       });
+      return { accountId: leader?.userAccountId ?? null, name: ministry.name };
     });
+    if (removed.accountId) {
+      await this.notify(context, ministryId, { accounts: [removed.accountId] }, `You no longer lead ${removed.name}`, `ministry-leader:${leaderId}:removed`);
+    }
     return this.get(context, ministryId);
   }
 
@@ -363,7 +386,7 @@ export class MinistriesService {
 
   async addParticipant(context: OrganizationContext, ministryId: string, input: AddParticipantDto) {
     this.requireAny(context, [PERMISSION.MINISTRY_READ]);
-    await this.inContext(context, true, async (transaction) => {
+    const added = await this.inContext(context, true, async (transaction) => {
       const ministry = await this.findMinistry(transaction, context, ministryId);
       if (ministry.archivedAt) throw new ConflictException(MINISTRY_ARCHIVED_MESSAGE);
       await this.requireParticipantAccess(transaction, context, ministry.id, PERMISSION.MINISTRY_PARTICIPANT_MANAGE);
@@ -391,16 +414,22 @@ export class MinistriesService {
         participantId,
         { ministryId: ministry.id },
       );
+      return { participantId, name: ministry.name };
     });
+    await this.notify(context, ministryId, { membershipId: input.membershipId }, `You were added to ${added.name}`, `ministry-participant:${added.participantId}:added`);
     return this.listParticipants(context, ministryId);
   }
 
   async removeParticipant(context: OrganizationContext, ministryId: string, participantId: string) {
     this.requireAny(context, [PERMISSION.MINISTRY_READ]);
-    await this.inContext(context, true, async (transaction) => {
+    const removed = await this.inContext(context, true, async (transaction) => {
       const ministry = await this.findMinistry(transaction, context, ministryId);
       if (ministry.archivedAt) throw new ConflictException(MINISTRY_ARCHIVED_MESSAGE);
       await this.requireParticipantAccess(transaction, context, ministry.id, PERMISSION.MINISTRY_PARTICIPANT_MANAGE);
+      const participant = await transaction.ministryParticipant.findFirst({
+        where: this.scope(context, { id: participantId, ministryId: ministry.id, removedAt: null }),
+        select: { membershipId: true },
+      });
       try {
         const updated = await transaction.ministryParticipant.updateMany({
           where: this.scope(context, { id: participantId, ministryId: ministry.id, removedAt: null }),
@@ -422,7 +451,11 @@ export class MinistriesService {
         participantId,
         { ministryId: ministry.id },
       );
+      return { membershipId: participant?.membershipId ?? null, name: ministry.name };
     });
+    if (removed.membershipId) {
+      await this.notify(context, ministryId, { membershipId: removed.membershipId }, `You were removed from ${removed.name}`, `ministry-participant:${participantId}:removed`);
+    }
     return this.listParticipants(context, ministryId);
   }
 

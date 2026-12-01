@@ -5,7 +5,9 @@ import {
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
+  Optional,
 } from '@nestjs/common';
+import { NotificationService } from '../communications/notification.service';
 import { Prisma, UserAccountStatus } from '@prisma/client';
 import { AuditService, ORGANIZATION_ASSIGNMENT_AUDIT_EVENT } from '../auth/audit.service';
 import { AuthRateLimitService } from '../auth/auth-rate-limit.service';
@@ -68,6 +70,8 @@ export class OrganizationAssignmentsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly rateLimit: AuthRateLimitService,
+    /** Absent only in unit tests that construct the service directly. */
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   list(context: OrganizationContext) {
@@ -86,6 +90,32 @@ export class OrganizationAssignmentsService {
   }
 
   async create(context: OrganizationContext, input: CreateOrganizationAssignmentDto) {
+    const created = await this.createAssignment(context, input);
+    await this.notifyRole(context, created.id, created.userAccountId, created.role, 'given');
+    return created;
+  }
+
+  async revoke(context: OrganizationContext, assignmentId: string) {
+    const revoked = await this.revokeAssignment(context, assignmentId);
+    await this.notifyRole(context, revoked.id, revoked.userAccountId, revoked.role, 'removed');
+    return revoked;
+  }
+
+  private async notifyRole(context: OrganizationContext, assignmentId: string, accountId: string, role: string, change: 'given' | 'removed') {
+    const label = role.toLowerCase().replace(/_/g, ' ');
+    await this.notifications?.notify(
+      { tenantId: context.tenantId, organizationId: context.organizationId, actorAccountId: context.userAccountId },
+      { accounts: [accountId] },
+      {
+        category: 'ROLE',
+        title: change === 'given' ? `You were given the ${label} role` : `Your ${label} role was removed`,
+        link: '/app',
+        dedupeKey: `assignment:${assignmentId}:${change}`,
+      },
+    );
+  }
+
+  private async createAssignment(context: OrganizationContext, input: CreateOrganizationAssignmentDto) {
     if (!ASSIGNABLE_ROLES.includes(input.role)) {
       throw new BadRequestException('This role cannot be assigned.');
     }
@@ -155,7 +185,7 @@ export class OrganizationAssignmentsService {
     });
   }
 
-  revoke(context: OrganizationContext, assignmentId: string) {
+  private revokeAssignment(context: OrganizationContext, assignmentId: string) {
     return this.inContext(context, async (transaction) => {
       const target = await transaction.organizationAssignment.findFirst({
         where: {

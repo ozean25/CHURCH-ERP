@@ -4,7 +4,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { NotificationService } from '../communications/notification.service';
 import {
   MembershipStatus,
   MembershipTransferStatus,
@@ -66,6 +68,8 @@ export class MembershipTransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    /** Absent only in unit tests that construct the service directly. */
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   async listOrganizations(context: OrganizationContext) {
@@ -155,6 +159,15 @@ export class MembershipTransfersService {
   }
 
   async createTransfer(
+    context: OrganizationContext,
+    input: CreateMembershipTransferDto,
+  ) {
+    const created = await this.initiateTransfer(context, input);
+    await this.notifyTransfer(context, created.id);
+    return created;
+  }
+
+  private async initiateTransfer(
     context: OrganizationContext,
     input: CreateMembershipTransferDto,
   ) {
@@ -313,6 +326,69 @@ export class MembershipTransfersService {
   }
 
   async reviewTransfer(
+    context: OrganizationContext,
+    transferId: string,
+    decision: TransferApprovalDecision,
+  ) {
+    const reviewed = await this.decideTransfer(context, transferId, decision);
+    await this.notifyTransfer(context, transferId);
+    return reviewed;
+  }
+
+  /**
+   * DEC-118, after the change has committed: the member (in the source
+   * organization, where they are always connected) hears of each status, and
+   * the Secretaries who must act next hear that work is waiting.
+   */
+  private async notifyTransfer(context: OrganizationContext, transferId: string) {
+    if (!this.notifications) return;
+    const transfer = await this.prisma.withTenantOrganizationAndUserAccount(
+      context.tenantId,
+      context.organizationId,
+      context.userAccountId,
+      (transaction) =>
+        transaction.membershipTransfer.findFirst({
+          where: { id: transferId, tenantId: context.tenantId },
+          select: { status: true, memberAccountId: true, sourceOrganizationId: true, targetOrganizationId: true },
+        }),
+    );
+    if (!transfer) return;
+    const titles: Partial<Record<MembershipTransferStatus, string>> = {
+      [MembershipTransferStatus.PENDING_SOURCE_APPROVAL]: 'A transfer of your membership was started',
+      [MembershipTransferStatus.PENDING_RECEIVING_APPROVAL]: 'Your transfer was released and awaits the receiving church',
+      [MembershipTransferStatus.COMPLETED]: 'Your membership transfer is complete',
+      [MembershipTransferStatus.REJECTED]: 'Your membership transfer was not approved',
+    };
+    const title = titles[transfer.status];
+    const actor = context.userAccountId;
+    if (title) {
+      await this.notifications.notify(
+        { tenantId: context.tenantId, organizationId: transfer.sourceOrganizationId, actorAccountId: actor },
+        { accounts: [transfer.memberAccountId] },
+        { category: 'TRANSFER', title, link: `/app/transfers/${transferId}`, dedupeKey: `transfer:${transferId}:${transfer.status}` },
+      );
+    }
+    const waitingAt =
+      transfer.status === MembershipTransferStatus.PENDING_SOURCE_APPROVAL
+        ? transfer.sourceOrganizationId
+        : transfer.status === MembershipTransferStatus.PENDING_RECEIVING_APPROVAL
+          ? transfer.targetOrganizationId
+          : null;
+    if (waitingAt) {
+      await this.notifications.notify(
+        { tenantId: context.tenantId, organizationId: waitingAt, actorAccountId: actor },
+        { kind: 'SECRETARIES' },
+        {
+          category: 'WORK_QUEUE',
+          title: 'A membership transfer is waiting for review',
+          link: `/app/transfers/${transferId}`,
+          dedupeKey: `transfer:${transferId}:${transfer.status}:queue`,
+        },
+      );
+    }
+  }
+
+  private async decideTransfer(
     context: OrganizationContext,
     transferId: string,
     decision: TransferApprovalDecision,

@@ -38,6 +38,8 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
     P.MINISTRY_MANAGE,
     P.EVENT_READ,
     P.EVENT_MANAGE,
+    P.ANNOUNCEMENT_READ,
+    P.ANNOUNCEMENT_MANAGE,
   ],
   [R.PASTOR_CHURCH_LEADER]: [
     P.ORGANIZATION_READ,
@@ -54,6 +56,8 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
     P.MINISTRY_PARTICIPANT_MANAGE,
     P.EVENT_READ,
     P.EVENT_MANAGE,
+    P.ANNOUNCEMENT_READ,
+    P.ANNOUNCEMENT_MANAGE,
   ],
   [R.MEMBERSHIP_SECRETARY]: [
     P.MEMBER_READ,
@@ -80,12 +84,13 @@ const EXPECTED_GRANTS: Record<OrganizationRole, Permission[]> = {
     P.MINISTRY_PARTICIPANT_READ,
     P.MINISTRY_PARTICIPANT_MANAGE,
     P.EVENT_READ,
+    P.ANNOUNCEMENT_READ,
   ],
   [R.TREASURER]: [],
   [R.FINANCE_APPROVER]: [],
-  [R.MINISTRY_LEADER]: [P.MINISTRY_READ, P.EVENT_READ],
-  [R.COMMUNICATIONS_OFFICER]: [P.MINISTRY_READ, P.EVENT_READ],
-  [R.READ_ONLY_AUDITOR]: [P.ORGANIZATION_READ, P.ORGANIZATION_PROFILE_READ, P.MEMBER_READ, P.ATTENDANCE_SUMMARY_READ, P.MINISTRY_READ, P.EVENT_READ],
+  [R.MINISTRY_LEADER]: [P.MINISTRY_READ, P.EVENT_READ, P.ANNOUNCEMENT_READ],
+  [R.COMMUNICATIONS_OFFICER]: [P.MINISTRY_READ, P.EVENT_READ, P.ANNOUNCEMENT_READ, P.ANNOUNCEMENT_MANAGE],
+  [R.READ_ONLY_AUDITOR]: [P.ORGANIZATION_READ, P.ORGANIZATION_PROFILE_READ, P.MEMBER_READ, P.ATTENDANCE_SUMMARY_READ, P.MINISTRY_READ, P.EVENT_READ, P.ANNOUNCEMENT_READ],
   [R.MEMBER]: [],
 };
 
@@ -107,7 +112,7 @@ describe('authorization matrix', () => {
 
   it('grants member self-service only through the member self context', () => {
     expect([...MEMBER_SELF_PERMISSIONS].sort()).toEqual(
-      [P.MEMBER_READ_OWN, P.TRANSFER_INITIATE_OWN, P.TRANSFER_READ_OWN, P.MINISTRY_READ_OWN, P.EVENT_READ_OWN].sort(),
+      [P.MEMBER_READ_OWN, P.TRANSFER_INITIATE_OWN, P.TRANSFER_READ_OWN, P.MINISTRY_READ_OWN, P.EVENT_READ_OWN, P.ANNOUNCEMENT_READ_OWN].sort(),
     );
     for (const role of ALL_ROLES) {
       for (const permission of MEMBER_SELF_PERMISSIONS) {
@@ -208,6 +213,13 @@ describe('authorization matrix', () => {
     expect(rolesWithAnyPermission(P.ORGANIZATION_PROFILE_READ).sort()).toEqual(
       [R.ORGANIZATION_ADMINISTRATOR, R.PASTOR_CHURCH_LEADER, R.MEMBERSHIP_SECRETARY, R.READ_ONLY_AUDITOR].sort(),
     );
+  });
+
+  it('lets Administrators, Pastors and Communications Officers publish announcements (DEC-116)', () => {
+    expect(rolesWithAnyPermission(P.ANNOUNCEMENT_MANAGE).sort()).toEqual(
+      [R.ORGANIZATION_ADMINISTRATOR, R.PASTOR_CHURCH_LEADER, R.COMMUNICATIONS_OFFICER].sort(),
+    );
+    for (const role of ASSIGNABLE_ROLES) expect(roleHasPermission(role, P.ANNOUNCEMENT_READ)).toBe(true);
   });
 
   it('lets Administrators and Pastors manage every event, and every assignable role read events (DEC-108)', () => {

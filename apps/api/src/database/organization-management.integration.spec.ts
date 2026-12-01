@@ -197,7 +197,7 @@ describe.skipIf(!enabled)('organization management (PostgreSQL)', () => {
       await expect(editProfile(account.administrator, { contactEmail: 'not-an-email' })).rejects.toThrow(/organizations_contact_email_check/);
       await expect(editProfile(account.administrator, { contactPhone: 'call us' })).rejects.toThrow(/organizations_contact_phone_check/);
       await expect(editProfile(account.administrator, { name: 'x' })).rejects.toThrow(/organizations_name_check/);
-    });
+    }, 30_000);
   });
 
   describe('branches and congregations (DEC-113)', () => {

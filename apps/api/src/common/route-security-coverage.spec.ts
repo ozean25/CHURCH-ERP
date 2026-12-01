@@ -4,6 +4,7 @@ import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/
 import { describe, expect, it } from 'vitest';
 import { AttendanceController } from '../attendance/attendance.controller';
 import { CsrfGuard } from '../auth/csrf.guard';
+import { AnnouncementsController, InboxController } from '../communications/communications.controller';
 import { OrganizationContextGuard } from '../authorization/organization-context.guard';
 import { REQUIRED_PERMISSIONS_KEY } from '../authorization/require-permissions.decorator';
 import { DashboardController } from '../dashboard/dashboard.controller';
@@ -28,6 +29,8 @@ const SESSION_CONTROLLERS: Type[] = [
   MinistriesController,
   EventsController,
   OrganizationController,
+  AnnouncementsController,
+  InboxController,
 ];
 
 const SAFE_METHODS = new Set<RequestMethod>([

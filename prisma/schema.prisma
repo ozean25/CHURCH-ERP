@@ -696,6 +696,8 @@ model Notification {
   tenantId           String               @map("tenant_id") @db.Uuid
   organizationId     String               @map("organization_id") @db.Uuid
   recipientAccountId String               @map("recipient_account_id") @db.Uuid
+  /// Snapshot for the inbox, which has no organization context.
+  organizationName   String?              @map("organization_name")
   category           NotificationCategory
   title              String
   body               String?
