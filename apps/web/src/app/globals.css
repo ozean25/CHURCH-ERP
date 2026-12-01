@@ -849,14 +849,20 @@ input {
   outline-offset: 1px;
 }
 
+/* Screen-reader-only text. !important so that no layout rule (for example
+   `.workflow-fieldset legend { width: 100% }`) can give it size again and push
+   the page wider than the screen. */
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  clip-path: inset(50%) !important;
 }
 
 .login-form input::placeholder {
