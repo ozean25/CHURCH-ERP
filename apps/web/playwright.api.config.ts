@@ -79,6 +79,8 @@ export default defineConfig({
         // Real emails, delivered to the local capturing server.
         SMTP_URL: `smtp://127.0.0.1:${MAIL_SINK_PORT}`,
         EMAIL_FROM: "Church ERP <no-reply@example.test>",
+        // Notification emails go through the outbox worker; poll every second.
+        EMAIL_WORKER_INTERVAL_SECONDS: "1",
         PUBLIC_APP_URL: WEB_ORIGIN,
         NODE_ENV: "test",
       },
