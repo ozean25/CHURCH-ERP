@@ -16,6 +16,7 @@ import { AttendanceScreen } from "./attendance-screens";
 import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembershipTransfersScreen } from "./membership-transfer-screens";
 import { MembersScreen } from "./members-screen";
+import { MinistriesScreen } from "./ministries-screens";
 
 function PageHeading({
   eyebrow,
@@ -303,6 +304,7 @@ const screenBySlug: Record<string, () => React.JSX.Element> = {
   requests: RequestsScreen,
   transfers: TransfersScreen,
   attendance: AttendanceScreen,
+  ministries: MinistriesScreen,
   assignments: AssignmentsScreen,
   profile: ProfileScreen,
   security: SecurityScreen,
