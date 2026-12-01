@@ -17,17 +17,17 @@ const ROUTES = [
   "/app/members",
   "/app/requests",
   "/app/assignments",
-  "/app/events",
-  "/app/settings",
+  "/app/attendance",
+  "/app/security",
   "/app/members/new",
-  "/platform",
+  "/privacy",
 ];
 
 type Finding = { route: string; text: string; size: number; ratio: number; needed: number };
 
 for (const route of ROUTES) {
   test(`text size and contrast meet the baseline on ${route}`, async ({ page }) => {
-    // Signed-out preview rendering; no API is needed for these checks.
+    // Signed-out rendering; no API is needed for these checks.
     await page.route(/\/api\/v1\//, (request) => request.abort());
     await page.goto(route, { waitUntil: "networkidle" });
 

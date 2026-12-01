@@ -5,7 +5,7 @@ import { WorkspaceShell } from "./workspace-shell";
 import "./workspace.css";
 
 export const metadata: Metadata = {
-  title: "Workspace preview",
+  title: "Workspace",
   robots: { index: false, follow: false },
 };
 

@@ -1,7 +1,7 @@
-import { PolicyPreview } from "../policy-preview";
+import { PolicyPage } from "../policy-page";
 
-export const metadata = { title: "Privacy notice preview" };
+export const metadata = { title: "Privacy notice" };
 
-export default function PrivacyPreviewPage() {
-  return <PolicyPreview kind="privacy" />;
+export default function PrivacyPage() {
+  return <PolicyPage kind="privacy" />;
 }

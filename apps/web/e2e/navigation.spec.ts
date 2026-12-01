@@ -87,9 +87,10 @@ test.describe("role-aware navigation", () => {
       // Hidden first: these assertions wait until the verified permissions load.
       for (const name of hidden) await expect(navLink(page, name)).toHaveCount(0);
       for (const name of shown) await expect(navLink(page, name)).toHaveCount(1);
-      // Self-service and preview sections are not permission-filtered.
+      // Self-service sections are not permission-filtered.
       await expect(navLink(page, "Membership requests")).toHaveCount(1);
-      await expect(navLink(page, "Events")).toHaveCount(1);
+      // Preview modules were removed (DEC-106).
+      await expect(navLink(page, "Events")).toHaveCount(0);
       await expect(navLink(page, "My profile")).toHaveCount(1);
     });
   }
@@ -98,4 +99,15 @@ test.describe("role-aware navigation", () => {
     await openWorkspace(page, null, isMobile);
     for (const name of LIVE_SECTIONS) await expect(navLink(page, name)).toHaveCount(1);
   });
+});
+
+test.describe("removed preview modules", () => {
+  // DEC-106: modules without a live API are not routable at all.
+  for (const path of ["/app/events", "/app/settings", "/app/events/new", "/app/reports/REP-1", "/platform"]) {
+    test(`${path} is not found`, async ({ page }) => {
+      await page.route(/\/api\/v1\//, (request) => request.abort());
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "This page is not here." })).toBeVisible();
+    });
+  }
 });

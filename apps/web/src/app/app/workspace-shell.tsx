@@ -80,9 +80,7 @@ const allNavigationGroups: NavigationGroup[] = [
     id: "workspace",
     label: "WORKSPACE",
     icon: "dashboard",
-    sections: workspaceSections.filter(
-      (section) => !section.group && section.slug !== "settings",
-    ),
+    sections: workspaceSections.filter((section) => !section.group),
   },
   {
     id: "administration",
@@ -106,11 +104,9 @@ const allNavigationGroups: NavigationGroup[] = [
     subgroups: [
       {
         id: "settings",
-        label: "Settings",
+        label: "Your account",
         icon: "settings",
-        sections: workspaceSections.filter(
-          (section) => section.slug === "settings" || section.group === "account",
-        ),
+        sections: workspaceSections.filter((section) => section.group === "account"),
       },
     ],
   },
@@ -149,32 +145,16 @@ function NavigationIcon({ name }: { name: string }) {
     transfers: "M7 7h13m0 0-4-4m4 4-4 4M17 17H4m0 0 4 4m-4-4 4-4",
     attendance:
       "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 4h2",
-    events:
-      "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m4-6v4",
-    ministries:
-      "m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5m-18 5 9 5 9-5",
-    communications:
-      "M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z",
-    reports:
-      "M4 19V5m0 14h17M8 15v-4m5 4V7m5 8v-6",
-    subscription:
-      "M3 6h18v13H3zM3 10h18m-14 5h4",
     settings:
       "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8 4a8 8 0 0 0-.1-1.3l1.5-1.2-1.5-2.6-1.8.6a8 8 0 0 0-2.2-1.3L15.6 4h-3.1l-.3 2.2A8 8 0 0 0 10 7.5l-1.8-.6-1.5 2.6 1.5 1.2a8 8 0 0 0 0 2.6l-1.5 1.2 1.5 2.6 1.8-.6a8 8 0 0 0 2.2 1.3l.3 2.2h3.1l.3-2.2a8 8 0 0 0 2.2-1.3l1.8.6 1.5-2.6-1.5-1.2A8 8 0 0 0 20 12z",
     profile:
       "M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
-    notifications:
-      "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0",
     security:
       "M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11zm-3-11 2 2 4-4",
     organization:
       "M3 21h18M5 21V7l7-4 7 4v14M9 10h1m4 0h1m-6 4h1m4 0h1m-5 7v-4h2v4",
     assignments:
       "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm9-3v6m-3-3h6",
-    duplicates:
-      "M8 8h12v13H8zM4 16V3h12m-5 10h6m-6 4h6",
-    audit:
-      "M4 4h16v16H4zM8 9h8m-8 4h8m-8 4h4",
   };
 
   return (
@@ -351,12 +331,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         pathname.startsWith(`/app/${slug}/`) ||
         (slug === "dashboard" && pathname === "/app"),
     ) ?? workspaceSections[0];
-  const isMemberReadSection = currentSection.slug === "members";
-  const isAccountReadSection =
-    currentSection.slug === "profile" || currentSection.slug === "security";
-  const resolvedOrganizationLabel =
-    organizationName || (accountEmail ? "Choose organization" : "Sample Church");
-  const resolvedAccountLabel = accountEmail || "Sample account";
+  const isAccountReadSection = currentSection.group === "account";
   const resolvedOrgAvatar = organizationName
     ? organizationName
         .trim()
@@ -367,9 +342,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         .join("")
     : isAccountReadSection
       ? "A"
-      : isMemberReadSection
-        ? "O"
-        : "SC";
+      : "O";
   const closeMobileMenu = () => {
     setIsMenuOpen(false);
     if (window.matchMedia("(max-width: 800px)").matches) {
@@ -478,9 +451,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           aria-label={
             isAccountReadSection
               ? "Manage account and security"
-              : isMemberReadSection
-                ? "Choose an organization"
-                : `Switch organization: ${resolvedOrganizationLabel}`
+              : `Switch organization: ${organizationName ?? "none selected"}`
           }
           className="workspace-org-switcher"
           href={isAccountReadSection ? "/app/security" : "/organizations"}
@@ -491,18 +462,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </span>
           <span className="workspace-org-copy">
             <span className="workspace-org-label">
-              {isAccountReadSection
-                ? "ACCOUNT"
-                : isMemberReadSection
-                  ? "ORGANIZATION ACCESS"
-                  : "ACTIVE ORGANIZATION"}
+              {isAccountReadSection ? "ACCOUNT" : "ACTIVE ORGANIZATION"}
             </span>
             <span className="workspace-org-name">
               {isAccountReadSection
                 ? accountEmail || "Manage account"
-                : isMemberReadSection
-                  ? organizationName || "Choose organization"
-                  : resolvedOrganizationLabel}
+                : organizationName || "Choose organization"}
             </span>
           </span>
           <span aria-hidden="true" className="workspace-org-chevron">
@@ -614,13 +579,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="workspace-sidebar-footer">
           <div aria-hidden="true" className="workspace-avatar">
-            {accountEmail ? accountEmail.charAt(0).toUpperCase() : "SA"}
+            {accountEmail ? accountEmail.charAt(0).toUpperCase() : "?"}
           </div>
           <div className="workspace-user-copy">
-            <span>{accountEmail ? "Account access" : "Sample account"}</span>
-            <span>
-              {accountEmail ? resolvedAccountLabel : "Preview only"}
-            </span>
+            <span>Signed in as</span>
+            <span>{accountEmail ?? "Loading your account…"}</span>
           </div>
           <Link
             aria-label="Open account security"
@@ -650,11 +613,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </button>
           <div className="workspace-breadcrumb">
             <span>
-              {isMemberReadSection
-                ? organizationName || "Organization"
-                : isAccountReadSection
-                  ? accountEmail || "Account"
-                  : resolvedOrganizationLabel}
+              {isAccountReadSection
+                ? accountEmail || "Account"
+                : organizationName || "Organization"}
             </span>
             <span aria-hidden="true">/</span>
             <strong>{currentSection.label}</strong>
@@ -662,11 +623,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <div className="workspace-topbar-actions">
             <span className="workspace-preview-pill">
               <span aria-hidden="true" />
-              {isMemberReadSection
-                ? "Live data"
-                : isAccountReadSection
-                  ? "Account status"
-                  : "UI preview"}
+              {isAccountReadSection ? "Account status" : "Live data"}
             </span>
             <Link className="workspace-topbar-account" href="/app/security">
               Account
@@ -680,8 +637,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <main className="workspace-content" id="workspace-main">
           {workspaceDataUnavailable ? (
             <p className="workspace-connection-warning" role="status">
-              Live account or organization data could not be loaded. Sample
-              labels are preview-only, and no changes have been saved.
+              Your account or organization details could not be loaded. Check
+              your connection and reload the page.
             </p>
           ) : null}
           <div className="workspace-preview-notice" role="note">
@@ -689,13 +646,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               i
             </span>
             <p>
-              {isMemberReadSection ? (
-                <>
-                  <strong>Protected member data.</strong> Member records are
-                  shown and changed only after the API verifies your sign-in,
-                  organization role and the permission for each action.
-                </>
-              ) : isAccountReadSection ? (
+              {isAccountReadSection ? (
                 <>
                   <strong>Protected account status.</strong> These details come
                   from your authenticated session. Account changes use the
@@ -703,18 +654,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 </>
               ) : (
                 <>
-                  <strong>Presentation preview.</strong> Sample content is
-                  illustrative only. Changes are not saved and this screen does
-                  not grant account or organization access.
+                  <strong>Protected organization data.</strong> Records are
+                  shown and changed only after the API verifies your sign-in,
+                  organization role and the permission for each action.
                 </>
               )}
             </p>
             <Link href={isAccountReadSection ? "/app/security" : "/organizations"}>
-              {isAccountReadSection
-                ? "Open account settings"
-                : isMemberReadSection
-                  ? "Choose verified organization access"
-                  : "Go to verified organization access"}
+              {isAccountReadSection ? "Open account settings" : "Switch organization"}
             </Link>
           </div>
           {children}
