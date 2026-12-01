@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { SignInAgainLink } from "./sign-in-again-link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -177,7 +178,7 @@ export function MemberCorrectionForm({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (member.status === "TRANSFERRED" || member.status === "REJECTED") return null;
+  if (member.status === "TRANSFERRED" || member.status === "REJECTED" || member.status === "MERGED") return null;
 
   const changes = Object.fromEntries(
     (Object.keys(initial) as (keyof MemberInput)[])
@@ -297,8 +298,40 @@ export function MemberCorrectionForm({
   );
 }
 
+/** What a merge moved, and a link to the other record (DEC-123). */
+function MergeDetails({ entry }: { entry: MemberHistoryEntry }) {
+  const changes = entry.changes ?? {};
+  const into = typeof changes.mergedInto === "string" ? changes.mergedInto : null;
+  const from = typeof changes.mergedFrom === "string" ? changes.mergedFrom : null;
+  if (entry.event === "STATUS_CHANGED" && into) {
+    return (
+      <p>
+        Merged into <Link href={`/app/members/${into}`}>the record that was kept</Link>.
+      </p>
+    );
+  }
+  if (entry.event !== "MERGED" || !from) return null;
+  const moved = [
+    typeof changes.attendanceMarks === "number" && changes.attendanceMarks > 0
+      ? `${changes.attendanceMarks} attendance mark${changes.attendanceMarks === 1 ? "" : "s"}`
+      : null,
+    typeof changes.ministryPlaces === "number" && changes.ministryPlaces > 0
+      ? `${changes.ministryPlaces} ministry place${changes.ministryPlaces === 1 ? "" : "s"}`
+      : null,
+    changes.membershipNumber === true ? "the membership number" : null,
+    changes.signInLink === true ? "the sign-in account" : null,
+  ].filter(Boolean);
+  return (
+    <p>
+      {moved.length > 0 ? `Moved here: ${moved.join(", ")}. ` : "Nothing needed to move. "}
+      <Link href={`/app/members/${from}`}>See the merged record</Link>.
+    </p>
+  );
+}
+
 function describeEntry(entry: MemberHistoryEntry): string {
   if (entry.event === "CREATED") return "Member added (pending approval)";
+  if (entry.event === "MERGED") return "A duplicate record of this person was merged into this one";
   if (entry.event === "CORRECTED") {
     const fields = Object.keys(entry.changes ?? {}).map((key) => FIELD_LABELS[key] ?? key);
     return `Details corrected: ${fields.join(", ")}`;
@@ -363,11 +396,12 @@ export function MemberHistoryPanel({
                 <strong>{describeEntry(entry)}</strong>
                 {entry.event === "CORRECTED" && entry.changes ? (
                   <p>
-                    {Object.entries(entry.changes)
+                    {Object.entries(entry.changes as Record<string, { from: string | null; to: string | null }>)
                       .map(([field, change]) => `${FIELD_LABELS[field] ?? field}: ${change.from ?? "—"} → ${change.to ?? "—"}`)
                       .join("; ")}
                   </p>
                 ) : null}
+                <MergeDetails entry={entry} />
                 {entry.reason ? <p>Reason: {entry.reason}</p> : null}
               </div>
             </li>

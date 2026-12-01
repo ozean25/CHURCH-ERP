@@ -9,6 +9,8 @@ export const MEMBER_STATUSES = [
   "INACTIVE",
   "TERMINATED",
   "REJECTED",
+  // DEC-123: a record merged into another record of the same person.
+  "MERGED",
 ] as const;
 
 export type MemberStatus = (typeof MEMBER_STATUSES)[number];
@@ -218,10 +220,15 @@ export function memberRequestError(error: unknown): string {
 
 export type MemberHistoryEntry = {
   id: string;
-  event: "CREATED" | "STATUS_CHANGED" | "CORRECTED";
+  /** MERGED: another record of the same person was merged into this one (DEC-123). */
+  event: "CREATED" | "STATUS_CHANGED" | "CORRECTED" | "MERGED";
   fromStatus: MemberStatus | null;
   toStatus: MemberStatus | null;
-  changes: Record<string, { from: string | null; to: string | null }> | null;
+  /**
+   * CORRECTED: field → { from, to }. A merge records ids and what moved
+   * (mergedInto / mergedFrom, attendanceMarks, ministryPlaces, …).
+   */
+  changes: Record<string, unknown> | null;
   reason: string | null;
   occurredAt: string;
   actorEmail: string | null;
@@ -261,6 +268,7 @@ async function sendMemberMutation(
   method: "POST" | "PATCH",
   path: string,
   body: Record<string, unknown>,
+  inspect?: (value: unknown) => void,
 ): Promise<MemberRecord> {
   const csrfToken = await getCsrfToken();
   const response = await fetch(`${API_BASE_URL}/api/v1/members${path}`, {
@@ -275,11 +283,24 @@ async function sendMemberMutation(
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new MemberApiError(response.status);
-  return parseMember(await response.json());
+  const value: unknown = await response.json();
+  inspect?.(value);
+  return parseMember(value);
 }
 
-export function createMember(organizationId: string, input: MemberInput) {
-  return sendMemberMutation(organizationId, "POST", "", input);
+/**
+ * Adds a member. `possibleDuplicates` counts the existing records this one
+ * was flagged against for review (DEC-121).
+ */
+export async function createMember(
+  organizationId: string,
+  input: MemberInput,
+): Promise<MemberRecord & { possibleDuplicates: number }> {
+  let possibleDuplicates = 0;
+  const record = await sendMemberMutation(organizationId, "POST", "", input, (value) => {
+    if (isRecord(value) && typeof value.possibleDuplicates === "number") possibleDuplicates = value.possibleDuplicates;
+  });
+  return { ...record, possibleDuplicates };
 }
 
 /** Send only changed fields; null clears an optional field. */
@@ -311,7 +332,7 @@ function parseHistoryEntry(value: unknown): MemberHistoryEntry {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
-    (value.event !== "CREATED" && value.event !== "STATUS_CHANGED" && value.event !== "CORRECTED") ||
+    !(value.event === "CREATED" || value.event === "STATUS_CHANGED" || value.event === "CORRECTED" || value.event === "MERGED") ||
     (value.fromStatus !== null && !isMemberStatus(value.fromStatus)) ||
     (value.toStatus !== null && !isMemberStatus(value.toStatus)) ||
     (value.reason !== null && typeof value.reason !== "string") ||

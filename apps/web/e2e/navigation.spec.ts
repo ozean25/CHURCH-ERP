@@ -13,11 +13,12 @@ const ROLES = {
       "organization.assignment.create",
       "organization.assignment.revoke",
       "attendance.summary.read",
+      "duplicate.read",
     ],
   },
   secretary: {
     role: "MEMBERSHIP_SECRETARY",
-    permissions: ["member.read", "membership.request.read", "transfer.read", "attendance.summary.read"],
+    permissions: ["member.read", "membership.request.read", "transfer.read", "attendance.summary.read", "duplicate.read", "duplicate.resolve"],
   },
   member: {
     role: "MEMBER",
@@ -29,7 +30,7 @@ const ROLES = {
   },
   auditor: {
     role: "READ_ONLY_AUDITOR",
-    permissions: ["organization.read", "member.read", "attendance.summary.read"],
+    permissions: ["organization.read", "member.read", "attendance.summary.read", "duplicate.read"],
   },
 } as const;
 
@@ -78,11 +79,11 @@ const LIVE_SECTIONS = ["Members", "Transfers", "Attendance", "Announcements", "A
 
 test.describe("role-aware navigation", () => {
   const expectations: Array<[keyof typeof ROLES, readonly string[], readonly string[]]> = [
-    ["administrator", ["Members", "Attendance", "Assignments and roles"], ["Transfers", "Announcements"]],
-    ["secretary", ["Members", "Transfers", "Attendance"], ["Assignments and roles", "Announcements"]],
-    ["member", ["Members", "Transfers", "Announcements"], ["Attendance", "Assignments and roles"]],
-    ["auditor", ["Members", "Attendance"], ["Transfers", "Assignments and roles", "Announcements"]],
-    ["communications", ["Announcements", "Events", "Ministries"], ["Members", "Transfers", "Attendance", "Assignments and roles"]],
+    ["administrator", ["Members", "Attendance", "Assignments and roles", "Possible duplicates"], ["Transfers", "Announcements"]],
+    ["secretary", ["Members", "Transfers", "Attendance", "Possible duplicates"], ["Assignments and roles", "Announcements"]],
+    ["member", ["Members", "Transfers", "Announcements"], ["Attendance", "Assignments and roles", "Possible duplicates"]],
+    ["auditor", ["Members", "Attendance", "Possible duplicates"], ["Transfers", "Assignments and roles", "Announcements"]],
+    ["communications", ["Announcements", "Events", "Ministries"], ["Members", "Transfers", "Attendance", "Assignments and roles", "Possible duplicates"]],
   ];
 
   for (const [role, shown, hidden] of expectations) {

@@ -118,6 +118,8 @@ function NavigationIcon({ name }: { name: string }) {
       "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-9 4 1.5 3 3-.5-2.2 2.1.5 3-2.8-1.5-2.8 1.5.5-3-2.2-2.1 3 .5z",
     ministries:
       "m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5m-18 5 9 5 9-5",
+    duplicates:
+      "M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm8 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 20a5 5 0 0 1 10 0m-2 0a5 5 0 0 1 10 0",
     announcements:
       "M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zm12-1.5a4 4 0 0 1 0 7M18.5 6a7 7 0 0 1 0 12",
     notifications:

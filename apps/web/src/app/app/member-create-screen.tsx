@@ -7,9 +7,11 @@ import {
   createMember,
   getActiveOrganizationId,
   memberChangeError,
+  memberStatusLabel,
   SIGNED_OUT_MESSAGE,
   type MemberRecord,
 } from "./members-api";
+import { checkNames, type DuplicateRecord } from "./duplicates-api";
 import { useOrganizationPermissions } from "./organization-permissions";
 
 const noOrganizationUpdates = () => () => undefined;
@@ -34,7 +36,9 @@ export function MemberCreateScreen() {
   const [joinedOn, setJoinedOn] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<MemberRecord | null>(null);
+  const [created, setCreated] = useState<(MemberRecord & { possibleDuplicates: number }) | null>(null);
+  // DEC-121: matching records shown before saving; the Secretary may add anyway.
+  const [matches, setMatches] = useState<DuplicateRecord[] | null>(null);
   const errorId = useId();
 
   function reset() {
@@ -45,6 +49,7 @@ export function MemberCreateScreen() {
     setJoinedOn("");
     setError(null);
     setCreated(null);
+    setMatches(null);
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -53,6 +58,18 @@ export function MemberCreateScreen() {
     setIsSubmitting(true);
     setError(null);
     try {
+      if (matches === null) {
+        // A failed check never blocks adding: the record is flagged on save.
+        const found = await checkNames(organizationId, {
+          givenName: givenName.trim(),
+          ...(middleName.trim() ? { middleName: middleName.trim() } : {}),
+          ...(familyName.trim() ? { familyName: familyName.trim() } : {}),
+        }).catch(() => []);
+        if (found.length > 0) {
+          setMatches(found);
+          return;
+        }
+      }
       setCreated(
         await createMember(organizationId, {
           givenName: givenName.trim(),
@@ -134,6 +151,13 @@ export function MemberCreateScreen() {
             approve it from Membership requests; you cannot approve a member you
             added.
           </p>
+          {created.possibleDuplicates > 0 ? (
+            <p>
+              It was flagged as a possible duplicate of {created.possibleDuplicates} existing
+              record{created.possibleDuplicates === 1 ? "" : "s"}.{" "}
+              <Link href="/app/duplicates">Review possible duplicates</Link>
+            </p>
+          ) : null}
           <div className="workflow-form-footer">
             <button className="workspace-select-button" onClick={reset} type="button">
               Add another member
@@ -151,7 +175,7 @@ export function MemberCreateScreen() {
     <>
       {heading}
       <form className="workspace-panel workflow-form" onSubmit={submit}>
-        <fieldset className="workflow-fieldset" disabled={isSubmitting}>
+        <fieldset className="workflow-fieldset" disabled={isSubmitting || matches !== null && matches.length > 0}>
           <legend>Member details</legend>
           <div className="workflow-fields-grid">
             <label className="workflow-field" htmlFor="member-given-name">
@@ -226,6 +250,32 @@ export function MemberCreateScreen() {
             access and retention rules are approved.
           </span>
         </div>
+        {matches && matches.length > 0 ? (
+          <div aria-labelledby="member-matches-title" className="ministry-confirm event-confirm" role="alertdialog">
+            <strong id="member-matches-title">
+              {matches.length === 1 ? "A current record has a matching name" : `${matches.length} current records have matching names`}
+            </strong>
+            <p>Check that this person is not already recorded. If you add them anyway, the records are flagged for review.</p>
+            <ul className="duplicate-match-list">
+              {matches.map((match) => (
+                <li key={match.membershipId}>
+                  <Link href={`/app/members/${match.membershipId}`}>{match.displayName}</Link>
+                  <small>
+                    {[memberStatusLabel(match.status), match.membershipNumber].filter(Boolean).join(" · ")}
+                  </small>
+                </li>
+              ))}
+            </ul>
+            <div className="ministry-actions">
+              <button autoFocus className="workspace-select-button" disabled={isSubmitting} onClick={() => setMatches(null)} type="button">
+                Change the details
+              </button>
+              <button className="workspace-primary-button" disabled={isSubmitting} type="submit">
+                {isSubmitting ? "Adding…" : "Add anyway"}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {error ? (
           <div className="workspace-inline-notice" id={errorId} role="alert">
             <strong>Member not added</strong>
@@ -237,13 +287,15 @@ export function MemberCreateScreen() {
           <Link className="workflow-cancel-link" href="/app/members">
             Cancel
           </Link>
-          <button
-            className="workspace-primary-button"
-            disabled={isSubmitting || !givenName.trim()}
-            type="submit"
-          >
-            {isSubmitting ? "Adding…" : "Add member"}
-          </button>
+          {matches && matches.length > 0 ? null : (
+            <button
+              className="workspace-primary-button"
+              disabled={isSubmitting || !givenName.trim()}
+              type="submit"
+            >
+              {isSubmitting ? "Checking…" : "Add member"}
+            </button>
+          )}
         </div>
       </form>
     </>
