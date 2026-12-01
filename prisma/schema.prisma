@@ -533,6 +533,7 @@ model Ministry {
   updatedAt           DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   leaders             MinistryLeader[]
   participants        MinistryParticipant[]
+  events              Event[]
 
   @@unique([id, organizationId, tenantId], map: "ministries_id_org_tenant_key")
   @@index([tenantId, organizationId], map: "ministries_org_idx")
@@ -571,4 +572,44 @@ model MinistryParticipant {
 
   @@index([tenantId, membershipId], map: "ministry_participants_membership_idx")
   @@map("ministry_participants")
+}
+
+// Events (DEC-108 to DEC-111; migration 20261201130000_events). The
+// row-level security policies and lifecycle triggers live in the migration.
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+enum EventAudience {
+  CHURCH
+  MINISTRY
+}
+
+model Event {
+  id                   String        @id @default(uuid()) @db.Uuid
+  tenantId             String        @map("tenant_id") @db.Uuid
+  organizationId       String        @map("organization_id") @db.Uuid
+  title                String
+  description          String?
+  venue                String?
+  startsAt             DateTime      @map("starts_at") @db.Timestamptz(6)
+  endsAt               DateTime      @map("ends_at") @db.Timestamptz(6)
+  audience             EventAudience @default(CHURCH)
+  ministryId           String?       @map("ministry_id") @db.Uuid
+  status               EventStatus   @default(DRAFT)
+  createdByAccountId   String?       @map("created_by_account_id") @db.Uuid
+  publishedAt          DateTime?     @map("published_at") @db.Timestamptz(6)
+  publishedByAccountId String?       @map("published_by_account_id") @db.Uuid
+  cancelledAt          DateTime?     @map("cancelled_at") @db.Timestamptz(6)
+  cancelledByAccountId String?       @map("cancelled_by_account_id") @db.Uuid
+  cancelReason         String?       @map("cancel_reason")
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ministry             Ministry?     @relation(fields: [ministryId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "events_ministry_fkey")
+
+  @@index([tenantId, organizationId, startsAt], map: "events_org_start_idx")
+  @@index([tenantId, ministryId], map: "events_ministry_idx")
+  @@map("events")
 }
