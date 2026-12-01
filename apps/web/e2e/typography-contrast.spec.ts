@@ -19,6 +19,7 @@ const ROUTES = [
   "/app/assignments",
   "/app/attendance",
   "/app/ministries",
+  "/app/events",
   "/app/security",
   "/app/members/new",
   "/privacy",

@@ -15,6 +15,7 @@ import { AssignmentsScreen } from "./assignments-screen";
 import { AttendanceScreen } from "./attendance-screens";
 import { MembershipRequestsScreen } from "./membership-request-screens";
 import { MembershipTransfersScreen } from "./membership-transfer-screens";
+import { EventsScreen } from "./events-screens";
 import { MembersScreen } from "./members-screen";
 import { MinistriesScreen } from "./ministries-screens";
 
@@ -304,6 +305,7 @@ const screenBySlug: Record<string, () => React.JSX.Element> = {
   requests: RequestsScreen,
   transfers: TransfersScreen,
   attendance: AttendanceScreen,
+  events: EventsScreen,
   ministries: MinistriesScreen,
   assignments: AssignmentsScreen,
   profile: ProfileScreen,

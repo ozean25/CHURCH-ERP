@@ -90,7 +90,7 @@ test.describe("role-aware navigation", () => {
       // Self-service sections are not permission-filtered.
       await expect(navLink(page, "Membership requests")).toHaveCount(1);
       // Preview modules were removed (DEC-106).
-      await expect(navLink(page, "Events")).toHaveCount(0);
+      await expect(navLink(page, "Communications")).toHaveCount(0);
       await expect(navLink(page, "My profile")).toHaveCount(1);
     });
   }
@@ -103,7 +103,7 @@ test.describe("role-aware navigation", () => {
 
 test.describe("removed preview modules", () => {
   // DEC-106: modules without a live API are not routable at all.
-  for (const path of ["/app/events", "/app/settings", "/app/events/new", "/app/reports/REP-1", "/platform"]) {
+  for (const path of ["/app/communications", "/app/settings", "/app/communications/new", "/app/reports/REP-1", "/platform"]) {
     test(`${path} is not found`, async ({ page }) => {
       await page.route(/\/api\/v1\//, (request) => request.abort());
       await page.goto(path);

@@ -1707,14 +1707,20 @@
   line-height: 1.6;
 }
 
+/* Screen-reader-only text. !important so that no layout rule (for example
+   `.workflow-fieldset legend { width: 100% }`) can give it size again and push
+   the page wider than the screen. */
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  clip-path: inset(50%) !important;
 }
 
 @media (max-width: 1120px) {
@@ -2554,5 +2560,215 @@
   .ministry-inline-form .workspace-primary-button {
     width: 100%;
     margin-top: 0;
+  }
+}
+
+/* Events (EV3) --------------------------------------------------------------- */
+
+.event-period {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #fff;
+  padding: 4px;
+}
+
+.event-period-button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #3e5064;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 7px 16px;
+}
+
+.event-period-button:hover {
+  background: #f1f5f9;
+}
+
+.event-period-button-active,
+.event-period-button-active:hover {
+  background: #234e70;
+  color: #fff;
+}
+
+.event-days {
+  display: grid;
+  gap: 22px;
+}
+
+.event-day-title {
+  margin: 0 0 10px;
+  color: #304357;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.event-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: inherit;
+  padding: 14px 18px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.event-card:hover {
+  border-color: #bfd0de;
+  box-shadow: 0 10px 26px -16px rgb(16 36 56 / 45%);
+  transform: translateY(-1px);
+}
+
+.event-card:focus-visible {
+  outline: 2px solid #234e70;
+  outline-offset: 3px;
+}
+
+.event-card-cancelled .event-card-copy strong {
+  color: #526273;
+  text-decoration: line-through;
+}
+
+.event-date-block {
+  display: grid;
+  width: 54px;
+  height: 58px;
+  flex: 0 0 auto;
+  place-content: center;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #234e70, #16314a);
+  color: #fff;
+  text-align: center;
+}
+
+.event-date-block strong {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.event-date-block small {
+  color: #f0d79f;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.event-card-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.event-card-copy strong {
+  overflow: hidden;
+  color: #13283b;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-card-copy span {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.event-card-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.event-audience {
+  background: #e6eef6;
+  color: #234e70;
+}
+
+.event-status-draft {
+  background: #fbf1dc;
+  color: #7a5714;
+}
+
+.event-status-cancelled {
+  background: #fbe9e6;
+  color: #8a2a1f;
+}
+
+.event-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin: 16px 0 0;
+}
+
+.event-facts div {
+  display: grid;
+  gap: 4px;
+}
+
+.event-facts-wide {
+  grid-column: 1 / -1;
+}
+
+.event-facts dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.event-facts dd {
+  margin: 0;
+  color: #172b3a;
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.event-edit-form {
+  margin-top: 16px;
+}
+
+.event-confirm {
+  border-color: #c9d8e6;
+  background: #f3f7fb;
+  color: #1d3549;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-card {
+    transition: none;
+  }
+
+  .event-card:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .event-card {
+    flex-wrap: wrap;
+  }
+
+  .event-card-badges {
+    width: 100%;
+    justify-content: flex-start;
   }
 }
