@@ -9,6 +9,16 @@ type StubResponse = { status: number; body?: unknown };
  */
 export type ApiStubs = Record<string, StubResponse | StubResponse[]>;
 
+/**
+ * Answers to requests pages make on their own (the notification bell, the
+ * email preferences on Account security). A test
+ * overrides them by listing the same key.
+ */
+const backgroundStubs: ApiStubs = {
+  "GET /api/v1/notifications/unread-count": { status: 200, body: { unread: 0 } },
+  "GET /api/v1/account/email-preferences": { status: 200, body: { announcementEmails: true, eventEmails: true } },
+};
+
 export type RecordedRequest = {
   key: string;
   headers: Record<string, string>;
@@ -52,7 +62,7 @@ export async function stubApi(page: Page, stubs: ApiStubs) {
       body: postData ? (JSON.parse(postData) as unknown) : undefined,
     });
 
-    const configured = stubs[key];
+    const configured = stubs[key] ?? backgroundStubs[key];
     if (!configured) {
       unexpected.push(key);
       await route.fulfill({ status: 599, headers: cors, body: "" });

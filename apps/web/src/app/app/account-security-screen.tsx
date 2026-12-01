@@ -23,6 +23,7 @@ import {
   type AccountSession,
 } from "./account-session-api";
 import { AccountSessionState, useAccountSession } from "./account-session-screens";
+import { EmailPreferencesSection } from "./notifications-screens";
 import { SignOutButton } from "./sign-out-button";
 
 type Notice = { tone: "error" | "success"; text: string } | null;
@@ -786,6 +787,7 @@ export function AccountSecurityScreen() {
           <PasswordSection session={session} />
           <TwoStepSection session={session} />
           <DevicesSection session={session} />
+          <EmailPreferencesSection />
         </div>
       ) : null}
     </>

@@ -21,7 +21,11 @@ const ROLES = {
   },
   member: {
     role: "MEMBER",
-    permissions: ["member.read.own", "transfer.read.own", "transfer.initiate.own"],
+    permissions: ["member.read.own", "transfer.read.own", "transfer.initiate.own", "announcement.read.own"],
+  },
+  communications: {
+    role: "COMMUNICATIONS_OFFICER",
+    permissions: ["organization.read", "announcement.read", "announcement.manage", "event.read", "ministry.read"],
   },
   auditor: {
     role: "READ_ONLY_AUDITOR",
@@ -70,14 +74,15 @@ async function openWorkspace(page: Page, as: keyof typeof ROLES | null, isMobile
 const navLink = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Main workspace" }).getByRole("link", { name, exact: true });
 
-const LIVE_SECTIONS = ["Members", "Transfers", "Attendance", "Assignments and roles"] as const;
+const LIVE_SECTIONS = ["Members", "Transfers", "Attendance", "Announcements", "Assignments and roles"] as const;
 
 test.describe("role-aware navigation", () => {
   const expectations: Array<[keyof typeof ROLES, readonly string[], readonly string[]]> = [
-    ["administrator", ["Members", "Attendance", "Assignments and roles"], ["Transfers"]],
-    ["secretary", ["Members", "Transfers", "Attendance"], ["Assignments and roles"]],
-    ["member", ["Members", "Transfers"], ["Attendance", "Assignments and roles"]],
-    ["auditor", ["Members", "Attendance"], ["Transfers", "Assignments and roles"]],
+    ["administrator", ["Members", "Attendance", "Assignments and roles"], ["Transfers", "Announcements"]],
+    ["secretary", ["Members", "Transfers", "Attendance"], ["Assignments and roles", "Announcements"]],
+    ["member", ["Members", "Transfers", "Announcements"], ["Attendance", "Assignments and roles"]],
+    ["auditor", ["Members", "Attendance"], ["Transfers", "Assignments and roles", "Announcements"]],
+    ["communications", ["Announcements", "Events", "Ministries"], ["Members", "Transfers", "Attendance", "Assignments and roles"]],
   ];
 
   for (const [role, shown, hidden] of expectations) {
@@ -92,6 +97,7 @@ test.describe("role-aware navigation", () => {
       // Preview modules were removed (DEC-106).
       await expect(navLink(page, "Communications")).toHaveCount(0);
       await expect(navLink(page, "My profile")).toHaveCount(1);
+      await expect(navLink(page, "Notifications")).toHaveCount(1);
     });
   }
 

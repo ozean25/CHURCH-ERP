@@ -59,6 +59,13 @@ export const workspaceSections: WorkspaceSection[] = [
     requiresAnyPermission: ["event.read", "event.read.own"],
   },
   {
+    slug: "announcements",
+    label: "Announcements",
+    icon: "announcements",
+    description: "Church, ministry and staff news.",
+    requiresAnyPermission: ["announcement.read", "announcement.read.own"],
+  },
+  {
     slug: "ministries",
     label: "Ministries",
     icon: "ministries",
@@ -80,6 +87,13 @@ export const workspaceSections: WorkspaceSection[] = [
     description: "Give people a role in this organization or remove it.",
     requiresAnyPermission: ["organization.assignment.read"],
     group: "administration",
+  },
+  {
+    slug: "notifications",
+    label: "Notifications",
+    icon: "notifications",
+    description: "Updates from every church you belong to.",
+    group: "account",
   },
   {
     slug: "profile",
@@ -113,7 +127,7 @@ export function isSectionVisible(
 }
 
 /** Sections with a live "new" form; the route returns 404 for any other. */
-export const formSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events"];
+export const formSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events", "announcements"];
 
 /** Sections with a live record page; the route returns 404 for any other. */
-export const recordSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events"];
+export const recordSections: readonly string[] = ["members", "requests", "transfers", "attendance", "ministries", "events", "announcements"];
