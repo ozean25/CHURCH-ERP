@@ -366,6 +366,7 @@ model Membership {
   createdByAccount UserAccount?     @relation("MembershipCreator", fields: [createdByAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   history          MembershipHistory[]
   attendanceRecords AttendanceRecord[]
+  ministryParticipations MinistryParticipant[]
   transferRequests MembershipTransfer[]
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -509,4 +510,65 @@ model AttendanceHistory {
 
   @@index([tenantId, sessionId, occurredAt], map: "attendance_history_session_idx")
   @@map("attendance_history")
+}
+
+// Ministries (DEC-102 to DEC-104; migration 20261201120000_ministries).
+// Partial unique indexes (one current ministry per name, leader and
+// participant) and the row-level security policies live in the migration.
+enum MinistryParticipationEnd {
+  REMOVED
+  MEMBERSHIP_ENDED
+}
+
+model Ministry {
+  id                  String                @id @default(uuid()) @db.Uuid
+  tenantId            String                @map("tenant_id") @db.Uuid
+  organizationId      String                @map("organization_id") @db.Uuid
+  name                String
+  description         String?
+  createdByAccountId  String?               @map("created_by_account_id") @db.Uuid
+  archivedAt          DateTime?             @map("archived_at") @db.Timestamptz(6)
+  archivedByAccountId String?               @map("archived_by_account_id") @db.Uuid
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  leaders             MinistryLeader[]
+  participants        MinistryParticipant[]
+
+  @@unique([id, organizationId, tenantId], map: "ministries_id_org_tenant_key")
+  @@index([tenantId, organizationId], map: "ministries_org_idx")
+  @@map("ministries")
+}
+
+model MinistryLeader {
+  id                  String    @id @default(uuid()) @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  ministryId          String    @map("ministry_id") @db.Uuid
+  userAccountId       String    @map("user_account_id") @db.Uuid
+  assignedByAccountId String?   @map("assigned_by_account_id") @db.Uuid
+  assignedAt          DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  removedAt           DateTime? @map("removed_at") @db.Timestamptz(6)
+  removedByAccountId  String?   @map("removed_by_account_id") @db.Uuid
+  ministry            Ministry  @relation(fields: [ministryId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "ministry_leaders_ministry_fkey")
+
+  @@index([tenantId, organizationId, userAccountId], map: "ministry_leaders_account_idx")
+  @@map("ministry_leaders")
+}
+
+model MinistryParticipant {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  tenantId           String                    @map("tenant_id") @db.Uuid
+  organizationId     String                    @map("organization_id") @db.Uuid
+  ministryId         String                    @map("ministry_id") @db.Uuid
+  membershipId       String                    @map("membership_id") @db.Uuid
+  addedByAccountId   String?                   @map("added_by_account_id") @db.Uuid
+  addedAt            DateTime                  @default(now()) @map("added_at") @db.Timestamptz(6)
+  removedAt          DateTime?                 @map("removed_at") @db.Timestamptz(6)
+  removedByAccountId String?                   @map("removed_by_account_id") @db.Uuid
+  endCause           MinistryParticipationEnd? @map("end_cause")
+  ministry           Ministry                  @relation(fields: [ministryId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "ministry_participants_ministry_fkey")
+  membership         Membership                @relation(fields: [membershipId, organizationId, tenantId], references: [id, organizationId, tenantId], onDelete: Restrict, onUpdate: Cascade, map: "ministry_participants_membership_fkey")
+
+  @@index([tenantId, membershipId], map: "ministry_participants_membership_idx")
+  @@map("ministry_participants")
 }
