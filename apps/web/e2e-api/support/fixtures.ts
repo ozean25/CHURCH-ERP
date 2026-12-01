@@ -311,6 +311,11 @@ export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promis
     const tenantIds = [fixture.tenantId, fixture.otherTenantId];
     // Ministries and attendance reference memberships; history references
     // memberships, which reference people.
+    // Communications rows created by every journey (DEC-116 to DEC-119).
+    await transaction.emailOutbox.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await transaction.notification.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await transaction.emailPreference.deleteMany({ where: { userAccountId: { in: accountIds } } });
+    await transaction.announcement.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.event.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.ministryParticipant.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.ministryLeader.deleteMany({ where: { tenantId: { in: tenantIds } } });
