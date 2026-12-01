@@ -20,19 +20,10 @@ import {
   type WorkspaceSection,
 } from "./workspace-sections";
 
-type NavigationSubgroup = {
-  id: string;
-  label: string;
-  icon: string;
-  sections: WorkspaceSection[];
-};
-
 type NavigationGroup = {
   id: string;
   label: string;
-  icon: string;
-  sections?: WorkspaceSection[];
-  subgroups?: NavigationSubgroup[];
+  sections: WorkspaceSection[];
 };
 
 const sidebarPreferenceKey = "church-erp:workspace-sidebar-compact";
@@ -79,37 +70,18 @@ function setSidebarPreference(isCompact: boolean) {
 const allNavigationGroups: NavigationGroup[] = [
   {
     id: "workspace",
-    label: "WORKSPACE",
-    icon: "dashboard",
+    label: "Workspace",
     sections: workspaceSections.filter((section) => !section.group),
   },
   {
     id: "administration",
-    label: "ADMINISTRATION",
-    icon: "organization",
-    subgroups: [
-      {
-        id: "church-administration",
-        label: "Church Administration",
-        icon: "organization",
-        sections: workspaceSections.filter(
-          (section) => section.group === "administration",
-        ),
-      },
-    ],
+    label: "Administration",
+    sections: workspaceSections.filter((section) => section.group === "administration"),
   },
   {
     id: "account",
-    label: "ACCOUNT",
-    icon: "settings",
-    subgroups: [
-      {
-        id: "settings",
-        label: "Your account",
-        icon: "settings",
-        sections: workspaceSections.filter((section) => section.group === "account"),
-      },
-    ],
+    label: "Your account",
+    sections: workspaceSections.filter((section) => section.group === "account"),
   },
 ];
 
@@ -121,19 +93,12 @@ const allNavigationGroups: NavigationGroup[] = [
 export function navigationGroupsFor(
   permissions: readonly string[] | null,
 ): NavigationGroup[] {
-  const visible = (sections: WorkspaceSection[]) =>
-    sections.filter((section) => isSectionVisible(section, permissions));
   return allNavigationGroups
     .map((group) => ({
       ...group,
-      sections: group.sections ? visible(group.sections) : undefined,
-      subgroups: group.subgroups
-        ?.map((subgroup) => ({ ...subgroup, sections: visible(subgroup.sections) }))
-        .filter((subgroup) => subgroup.sections.length > 0),
+      sections: group.sections.filter((section) => isSectionVisible(section, permissions)),
     }))
-    .filter(
-      (group) => (group.sections?.length ?? 0) > 0 || (group.subgroups?.length ?? 0) > 0,
-    );
+    .filter((group) => group.sections.length > 0);
 }
 
 function NavigationIcon({ name }: { name: string }) {
@@ -191,20 +156,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     subscribeToSidebarPreference,
     getSidebarPreference,
     () => false,
-  );
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    workspace: true,
-    administration: true,
-    account: true,
-  });
-  const [expandedSubgroups, setExpandedSubgroups] = useState<
-    Record<string, boolean>
-  >({
-    "church-administration": true,
-    settings: true,
-  });
-  const [openCompactSubgroup, setOpenCompactSubgroup] = useState<string | null>(
-    null,
   );
   const sidebarRef = useRef<HTMLElement>(null);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
@@ -388,7 +339,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isMenuOpen]);
 
-  const renderNavigationLink = (section: WorkspaceSection, nested = false) => {
+  const renderNavigationLink = (section: WorkspaceSection) => {
     const href = section.slug === "dashboard" ? "/app" : `/app/${section.slug}`;
     const isActive = currentSection.slug === section.slug;
 
@@ -396,7 +347,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <Link
         aria-current={isActive ? "page" : undefined}
         aria-label={section.label}
-        className={`workspace-nav-link${nested ? " workspace-nav-link-nested" : ""}${isActive ? " workspace-nav-link-active" : ""}`}
+        className={`workspace-nav-link${isActive ? " workspace-nav-link-active" : ""}`}
         href={href}
         key={section.slug}
         onClick={closeMobileMenu}
@@ -430,10 +381,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             aria-expanded={!isCompact}
             aria-label={isCompact ? "Expand sidebar" : "Collapse sidebar"}
             className="workspace-sidebar-toggle"
-            onClick={() => {
-              setOpenCompactSubgroup(null);
-              setSidebarPreference(!isCompact);
-            }}
+            onClick={() => setSidebarPreference(!isCompact)}
             title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
             type="button"
           >
@@ -464,7 +412,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </span>
           <span className="workspace-org-copy">
             <span className="workspace-org-label">
-              {isAccountReadSection ? "ACCOUNT" : "ACTIVE ORGANIZATION"}
+              {isAccountReadSection ? "ACCOUNT" : "ORGANIZATION"}
             </span>
             <span className="workspace-org-name">
               {isAccountReadSection
@@ -477,107 +425,21 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </span>
         </Link>
         <nav aria-label="Main workspace" className="workspace-navigation">
-          {navigationGroups.map(({ id, label, icon, sections, subgroups }) => {
-            const groupContentId = `workspace-navigation-${id}`;
-            const isExpanded = expandedGroups[id] ?? false;
-
-            return (
-              <div className="workspace-navigation-group" key={id}>
-                <button
-                  aria-controls={groupContentId}
-                  aria-expanded={isExpanded}
-                  aria-label={`${label} navigation`}
-                  className="workspace-nav-group-toggle"
-                  onClick={() =>
-                    setExpandedGroups((groups) => ({
-                      ...groups,
-                      [id]: !isExpanded,
-                    }))
-                  }
-                  title={isCompact ? label : undefined}
-                  type="button"
-                >
-                  <NavigationIcon name={icon} />
-                  <span>{label}</span>
-                  <span aria-hidden="true" className="workspace-nav-chevron">
-                    ⌄
-                  </span>
-                </button>
-                <div
-                  className="workspace-navigation-items"
-                  hidden={!isExpanded}
-                  id={groupContentId}
-                >
-                  {sections?.map((section) => renderNavigationLink(section))}
-                  {subgroups?.map((subgroup) => {
-                    const subgroupContentId = `workspace-navigation-${subgroup.id}`;
-                    const isSubgroupExpanded = expandedSubgroups[subgroup.id];
-                    const isCompactSubgroupOpen =
-                      openCompactSubgroup === subgroup.id;
-                    const isSubgroupActive = subgroup.sections.some(
-                      (section) => section.slug === currentSection.slug,
-                    );
-
-                    return (
-                      <div
-                        className={`workspace-navigation-subgroup${isCompactSubgroupOpen ? " workspace-compact-subgroup-open" : ""}`}
-                        key={subgroup.id}
-                      >
-                        <button
-                          aria-controls={subgroupContentId}
-                          aria-expanded={
-                            isCompact ? isCompactSubgroupOpen : isSubgroupExpanded
-                          }
-                          aria-label={`${subgroup.label} navigation`}
-                          className={`workspace-nav-subgroup-toggle${isSubgroupActive ? " workspace-nav-subgroup-active" : ""}`}
-                          onClick={() => {
-                            if (isCompact) {
-                              setExpandedSubgroups((groups) => ({
-                                ...groups,
-                                [subgroup.id]: true,
-                              }));
-                              setOpenCompactSubgroup((open) =>
-                                open === subgroup.id ? null : subgroup.id,
-                              );
-                            } else {
-                              setExpandedSubgroups((groups) => ({
-                                ...groups,
-                                [subgroup.id]: !isSubgroupExpanded,
-                              }));
-                            }
-                          }}
-                          title={isCompact ? subgroup.label : undefined}
-                          type="button"
-                        >
-                          <NavigationIcon name={subgroup.icon} />
-                          <span>{subgroup.label}</span>
-                          <span
-                            aria-hidden="true"
-                            className="workspace-nav-chevron"
-                          >
-                            ⌄
-                          </span>
-                        </button>
-                        <div
-                          className="workspace-subnavigation"
-                          hidden={
-                            isCompact
-                              ? !isCompactSubgroupOpen
-                              : !isSubgroupExpanded
-                          }
-                          id={subgroupContentId}
-                        >
-                          {subgroup.sections.map((section) =>
-                            renderNavigationLink(section, true),
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+          {navigationGroups.map(({ id, label, sections }) => (
+            <div
+              aria-labelledby={`workspace-navigation-${id}`}
+              className="workspace-navigation-group"
+              key={id}
+              role="group"
+            >
+              <p className="workspace-nav-caption" id={`workspace-navigation-${id}`}>
+                {label}
+              </p>
+              <div className="workspace-navigation-items">
+                {sections.map((section) => renderNavigationLink(section))}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </nav>
         <div className="workspace-sidebar-footer">
           <div aria-hidden="true" className="workspace-avatar">
