@@ -304,6 +304,20 @@ email, no two-step verification, a church with the same name in any letter
 case), nothing is created. Further administrators and other roles are then
 assigned from the workspace.
 
+To suspend, reactivate or close an organization (DEC-115), give its ID, the
+action, a reason and your name; the script asks you to type the action to
+confirm:
+
+```powershell
+.scriptsset-organization-status.ps1 -OrganizationId <uuid> -Action suspend `
+  -Reason "Unpaid invoice since October" -OperatorName "Your name"
+```
+
+A suspended organization cannot be opened by anyone until it is reactivated.
+Closing is final, ends the unit's relationship to its church, and is refused
+for a church that still has open branches or congregations. Every change is
+audited with the reason.
+
 For an organization that already exists, the first organization administrator
 can be provisioned through the controlled operator bootstrap. For local
 development, after migrations have been applied, enter the IDs and operator
