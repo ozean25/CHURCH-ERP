@@ -122,7 +122,11 @@ login and logout, and invalid or expired server-side sessions are rejected.
 Session and CSRF cookies are `SameSite=Lax`, path-scoped to `/api/v1`, and
 HttpOnly is enabled for the session cookie. Both cookies are Secure in
 production. Configure exact `CORS_ORIGINS` values for the browser application.
-Sign-in refuses a network address after 30 failed attempts in an hour
+Session length depends on the strictest role the person holds (DEC-105):
+members 30 minutes idle and 7 days at most, church staff roles 30 minutes and
+12 hours, Organization Administrators, Pastors and Finance Approvers 15 minutes
+and 8 hours; it is fixed when the session starts. Sign-in refuses a network
+address after 30 failed attempts in an hour
 (successful sign-ins are not counted, DEC-097) and applies a HMAC-keyed
 progressive delay per normalized email after failed attempts (100 ms up to a
 2-second cap). The delay resets after successful sign-in or a 15-minute failure

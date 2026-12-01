@@ -341,6 +341,7 @@ export class AuthController {
     return {
       account,
       csrfToken: this.csrf.createToken(sessionToken),
+      idleTimeoutSeconds: session.idleTimeoutSeconds,
       idleExpiresAt: session.idleExpiresAt,
       absoluteExpiresAt: session.absoluteExpiresAt,
     };

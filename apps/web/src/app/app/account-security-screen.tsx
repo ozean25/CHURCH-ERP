@@ -703,7 +703,10 @@ function DevicesSection({ session }: { session: AccountSession }) {
         <div>
           <h2 id="security-devices-title">Signed-in devices</h2>
           <p>
-            You are signed out after 30 minutes without activity, and every sign-in ends after 7 days.
+            {session.idleTimeoutSeconds
+              ? `You are signed out after ${Math.round(session.idleTimeoutSeconds / 60)} minutes without activity. `
+              : "You are signed out after a period without activity. "}
+            This sign-in ends by {formatSessionExpiry(session.absoluteExpiresAt)}; how long a sign-in lasts depends on your role.
             Sign out any device you do not recognise, then change your password.
           </p>
         </div>

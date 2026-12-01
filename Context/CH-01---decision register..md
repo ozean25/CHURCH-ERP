@@ -158,6 +158,10 @@ A decision is considered confirmed only where the project history supports it. R
 | DEC-099 | Security notification emails go to the account holder for credential changes only: password changed or reset, two-step verification turned on or off, recovery codes regenerated, and email address changed (sent to the previous address). Routine sign-ins send no email. (Approved 2026-12-01.) | Confirmed |
 | DEC-100 | Turning off two-step verification requires the current password and a current authenticator or recovery code, and is refused while the person holds an assignment whose role requires MFA (Organization Administrator, Pastor/Church Leader, DEC-082). (Approved 2026-12-01.) | Confirmed |
 | DEC-101 | Passkeys (WebAuthn) are planned as a separate increment after the account-security work, with their own decisions; they are not part of this release step. (Approved 2026-12-01.) | Confirmed |
+| DEC-102 | Ministry leadership is set on each ministry and is separate from the organization role (DEC-085): an Organization Administrator or Pastor names one or more leaders from accounts assigned in the organization, so, for example, a Membership Secretary can also lead a ministry. The organization-wide Ministry Leader role remains for people whose only duty is leading. (Approved 2026-12-01.) | Confirmed |
+| DEC-103 | Ministry participants are active or inactive members of the organization. A ministry's own leaders, Pastors and Membership Secretaries see its participants; Organization Administrators and Read-only Auditors see counts only, as with attendance (DEC-093). Each member can see the ministries they take part in. Non-member participants are out of scope until a separate privacy decision. (Approved 2026-12-01.) | Confirmed |
+| DEC-104 | Organization Administrators and Pastors create, rename and archive ministries and name or remove leaders. A ministry's own leaders, Pastors and Membership Secretaries add and remove its participants. Ministries are archived, never deleted, and changes are audited. (Approved 2026-12-01.) | Confirmed |
+| DEC-105 | Session lengths follow the CH-00 section 8.5 starting points by role: members 30 minutes idle and 7 days at most; church staff roles (Membership Secretary, Treasurer, Ministry Leader, Communications Officer, Read-only Auditor) 30 minutes and 12 hours; Organization Administrators, Pastors/Church Leaders and Finance Approvers 15 minutes and 8 hours. The strictest role a person holds in any organization decides, fixed when the session starts (a role change applies from the next sign-in). (Approved 2026-12-01.) | Confirmed |
 
 ## 11. Outstanding Decision Register
 
@@ -168,7 +172,7 @@ The following items require explicit closure before the relevant implementation 
 3. Membership invariants, exceptions, and rejoining behavior beyond the one-active-membership-per-tenant rule.
 4. Transfer deadlines, cancellation, notification, and escalation policy.
 5. Platform support-access policy.
-6. Session durations and the audited recovery procedure for accounts that lose
+6. The audited recovery procedure for accounts that lose
    both an authenticator and all one-time recovery codes.
 7. Subscription plans, pricing, limits, trial, and grace-period values.
 8. Email and other future integration providers.

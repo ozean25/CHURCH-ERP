@@ -27,11 +27,15 @@ const createdSession = {
 };
 
 function createService() {
+  const assignmentLookup = {
+    organizationAssignment: { findMany: vi.fn().mockResolvedValue([]) },
+  };
   const prisma = {
     userAccount: {
       findUnique: vi.fn().mockResolvedValue(account),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    withUserAccount: vi.fn((_id: string, operation) => operation(assignmentLookup)),
   } as unknown as PrismaService;
   const rateLimit = {
     assertFailuresBelow: vi.fn().mockResolvedValue(undefined),
@@ -63,6 +67,7 @@ function createService() {
   } as unknown as RegistrationService;
 
   return {
+    assignmentLookup,
     audit,
     registration,
     mfa,
@@ -102,6 +107,7 @@ describe('AuthenticationService', () => {
       account.email,
     );
     expect(rateLimit.clearLoginFailures).toHaveBeenCalledWith(account.email);
+    // No organization role: the member session length (DEC-105).
     expect(sessions.createSession).toHaveBeenCalledWith(
       account.id,
       { idleTimeoutSeconds: 1800, absoluteLifetimeSeconds: 604800 },
@@ -125,6 +131,24 @@ describe('AuthenticationService', () => {
       targetType: 'user_account',
       targetId: account.id,
     });
+  });
+
+  it('gives an administrator the shortest session (DEC-105)', async () => {
+    const { assignmentLookup, service, sessions } = createService();
+    assignmentLookup.organizationAssignment.findMany.mockResolvedValue([
+      { role: 'MEMBERSHIP_SECRETARY' },
+      { role: 'ORGANIZATION_ADMINISTRATOR' },
+    ]);
+    await service.login(account.email, 'correct long password', '127.0.0.1');
+    expect(assignmentLookup.organizationAssignment.findMany).toHaveBeenCalledWith({
+      where: { userAccountId: account.id, revokedAt: null },
+      select: { role: true },
+    });
+    expect(sessions.createSession).toHaveBeenCalledWith(
+      account.id,
+      { idleTimeoutSeconds: 900, absoluteLifetimeSeconds: 28800 },
+      null,
+    );
   });
 
   it('tells someone with the correct password that the email is unverified and resends the link (DEC-095)', async () => {
