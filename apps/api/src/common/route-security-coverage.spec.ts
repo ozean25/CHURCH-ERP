@@ -12,6 +12,7 @@ import { MembersController } from '../members/members.controller';
 import { MembershipRequestsController } from '../membership-requests/membership-requests.controller';
 import { MembershipTransfersController } from '../membership-transfers/membership-transfers.controller';
 import { MinistriesController } from '../ministries/ministries.controller';
+import { OrganizationController } from '../organization/organization.controller';
 import { TenantController } from '../tenant/tenant.controller';
 
 // Session-authenticated business controllers. Unauthenticated auth endpoints
@@ -26,6 +27,7 @@ const SESSION_CONTROLLERS: Type[] = [
   DashboardController,
   MinistriesController,
   EventsController,
+  OrganizationController,
 ];
 
 const SAFE_METHODS = new Set<RequestMethod>([
