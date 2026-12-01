@@ -14,6 +14,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { MembersModule } from './members/members.module';
+import { MinistriesModule } from './ministries/ministries.module';
 import { MembershipRequestsModule } from './membership-requests/membership-requests.module';
 import { MembershipTransfersModule } from './membership-transfers/membership-transfers.module';
 import { TenantModule } from './tenant/tenant.module';
@@ -26,6 +27,7 @@ import { TenantModule } from './tenant/tenant.module';
     AuthModule,
     DashboardModule,
     MembersModule,
+    MinistriesModule,
     MembershipRequestsModule,
     MembershipTransfersModule,
     TenantModule,

@@ -592,14 +592,17 @@ It lists only permissions that guard implemented operations:
 | `attendance.summary.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor (DEC-093) |
 | `attendance.record`, `attendance.update` | Organization Administrator, Pastor/Church Leader, Membership Secretary (DEC-092) |
 | `attendance.read`, `attendance.member.mark` | Pastor/Church Leader, Membership Secretary (DEC-092, DEC-093) |
+| `ministry.read` | Organization Administrator, Pastor/Church Leader, Membership Secretary, Read-only Auditor, Ministry Leader, Communications Officer: opens the ministries area; RLS shows all ministries to the first four and otherwise only those the caller leads or takes part in (DEC-102, DEC-103) |
+| `ministry.manage` | Organization Administrator, Pastor/Church Leader (DEC-104) |
+| `ministry.participant.read`, `ministry.participant.manage` | Pastor/Church Leader, Membership Secretary; plus, for one ministry, that ministry's own leaders whatever their role (checked per ministry by the service and by RLS) (DEC-103, DEC-104) |
 | `transfer.read`, `transfer.initiate.on_behalf`, `transfer.source.release`, `transfer.accept`, `transfer.reject` | Membership Secretary |
-| `member.read.own`, `transfer.read.own`, `transfer.initiate.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
+| `member.read.own`, `transfer.read.own`, `transfer.initiate.own`, `ministry.read.own` | Member self-service context only (explicit account/person link plus a non-rejected membership in the selected organization) |
 | `organization.assignment.read` / `.create` / `.revoke` | Organization Administrator (MFA required; also enforced by RLS, CH-04 §8.3) |
 
 `member.read.own` and `transfer.read.own` are added to the catalogue in §4 by
-this baseline to express self-scoped reads. Treasurer, Finance Approver,
-Ministry Leader, Communications Officer, and a `MEMBER` assignment grant
-nothing; an account holding only such an assignment may still use member
+this baseline to express self-scoped reads. Treasurer, Finance Approver and a
+`MEMBER` assignment grant nothing (Ministry Leader and Communications Officer
+grant only `ministry.read`, so they can lead ministries, DEC-102); an account holding only such an assignment may still use member
 self-service through its person link.
 
 Enforcement:
