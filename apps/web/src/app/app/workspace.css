@@ -830,8 +830,9 @@
 
 .workspace-list-toolbar h2 {
   margin: 0;
-  color: #2d4155;
+  color: #13283b;
   font-size: 18px;
+  font-weight: 700;
 }
 
 .workspace-list-toolbar p {
@@ -2299,4 +2300,259 @@
 
 .security-manage-actions {
   justify-content: flex-start;
+}
+
+/* Ministries (MI3) ---------------------------------------------------------- */
+
+.ministry-panel {
+  margin-top: 16px;
+  padding: 20px 22px;
+}
+
+.ministry-panel .workspace-list-toolbar {
+  min-height: 0;
+  padding: 0;
+}
+
+.ministry-panel .workspace-empty-panel {
+  margin-top: 14px;
+  border: 1px dashed #d8e0e8;
+  border-radius: 11px;
+  padding: 22px 16px;
+}
+
+.ministry-panel .workspace-inline-notice {
+  margin-top: 14px;
+}
+
+.ministry-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  color: #3e5064;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ministry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ministry-card {
+  display: flex;
+  height: 100%;
+  min-height: 190px;
+  flex-direction: column;
+  gap: 8px;
+  color: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.ministry-card:hover {
+  border-color: #bfd0de;
+  box-shadow: 0 10px 26px -16px rgb(16 36 56 / 45%);
+  transform: translateY(-2px);
+}
+
+.ministry-card:focus-visible {
+  outline: 2px solid #234e70;
+  outline-offset: 3px;
+}
+
+.ministry-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.ministry-card-mark,
+.ministry-person-mark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #e6eef6, #d6e3ef);
+  color: #234e70;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.ministry-card > strong {
+  color: #13283b;
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.ministry-card-description {
+  display: -webkit-box;
+  overflow: hidden;
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.ministry-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #edf1f5;
+  color: #304357;
+  font-size: 14px;
+  font-weight: 650;
+  padding-top: 12px;
+}
+
+.ministry-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.workspace-status-archived {
+  background: #eef1f4;
+  color: #4b5b6b;
+}
+
+.ministry-badge-leader {
+  background: #fbf1dc;
+  color: #7a5714;
+}
+
+.ministry-badge-member {
+  background: #e6eef6;
+  color: #234e70;
+}
+
+.ministry-metric-date {
+  font-size: 24px !important;
+  letter-spacing: -0.02em !important;
+}
+
+.ministry-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ministry-confirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  border: 1px solid #ecc9c3;
+  border-radius: 12px;
+  background: #fdf5f3;
+  color: #5b2a23;
+  padding: 14px 16px;
+}
+
+.ministry-confirm p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.ministry-people-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ministry-people-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #e6ebf0;
+  border-radius: 11px;
+  background: #fafcfd;
+  padding: 10px 12px;
+}
+
+.ministry-person-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 15px;
+}
+
+.ministry-person-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.ministry-person-copy strong {
+  overflow: hidden;
+  color: #172b3a;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ministry-person-copy small {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ministry-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  border-top: 1px solid #edf1f5;
+  padding-top: 16px;
+}
+
+.ministry-inline-form .workflow-field {
+  min-width: min(100%, 320px);
+  flex: 1;
+}
+
+.ministry-inline-form .workspace-primary-button {
+  margin-top: 26px;
+}
+
+.ministry-candidate-search {
+  margin-top: 16px;
+  border-top: 1px solid #edf1f5;
+  padding-top: 16px;
+}
+
+.ministry-candidates li {
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ministry-card {
+    transition: none;
+  }
+
+  .ministry-card:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .ministry-inline-form .workspace-primary-button {
+    width: 100%;
+    margin-top: 0;
+  }
 }
