@@ -286,9 +286,28 @@ Membership numbers are unique per organization, ignoring case and surrounding
 spaces (`409` on conflict). Reactivation is refused with `409` while the person
 is active in another organization of the same church (DEC-077).
 
-The first organization administrator can be provisioned only through the
-controlled operator bootstrap. For local development, after migrations have
-been applied, enter the IDs and operator identity when prompted:
+To create a church and its first administrator in one step, have the future
+administrator sign up, verify their email and turn on two-step verification,
+then run:
+
+```powershell
+.\scripts\provision-organization.ps1 -Name "Grace Fellowship" -Type CHURCH `
+  -AdminEmail admin@example.com -OperatorName "Your name"
+```
+
+`-Type` is `CHURCH`, `CONGREGATION`, `BRANCH`, `DENOMINATION` or
+`OTHER_APPROVED_UNIT`; `-TimeZone` defaults to `Africa/Lusaka`. The script asks
+you to type `PROVISION`, then creates an active tenant and organization, records
+an `organization.provisioned` audit event and assigns the first administrator
+with the checks below, all in one transaction: if any check fails (unknown
+email, no two-step verification, a church with the same name in any letter
+case), nothing is created. Further administrators and other roles are then
+assigned from the workspace.
+
+For an organization that already exists, the first organization administrator
+can be provisioned through the controlled operator bootstrap. For local
+development, after migrations have been applied, enter the IDs and operator
+identity when prompted:
 
 ```powershell
 $userAccountId = Read-Host "Verified MFA account UUID"
