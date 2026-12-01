@@ -302,6 +302,7 @@ export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promis
       where: {
         OR: [
           { organizationId: { in: organizationIds } },
+          { tenantId: { in: [fixture.tenantId, fixture.otherTenantId] } },
           { actorAccountId: { in: accountIds } },
           { targetId: { in: accountIds } },
         ],
@@ -321,12 +322,14 @@ export async function cleanup(client: PrismaClient, fixture: E2EFixture): Promis
     await transaction.accountPersonLink.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.membership.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.person.deleteMany({ where: { tenantId: { in: tenantIds } } });
-    await transaction.organizationAssignment.deleteMany({
-      where: { organizationId: { in: organizationIds } },
-    });
+    // Units created during the run (branches, congregations) belong to the
+    // same tenants, so relationships, assignments and organizations are
+    // removed by tenant.
+    await transaction.organizationRelationship.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    await transaction.organizationAssignment.deleteMany({ where: { tenantId: { in: tenantIds } } });
     // Sessions, MFA credentials and challenges cascade with the account.
     await transaction.userAccount.deleteMany({ where: { id: { in: accountIds } } });
-    await transaction.organization.deleteMany({ where: { id: { in: organizationIds } } });
+    await transaction.organization.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await transaction.tenant.deleteMany({
       where: { id: { in: [fixture.tenantId, fixture.otherTenantId] } },
     });

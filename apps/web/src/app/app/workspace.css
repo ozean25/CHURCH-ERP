@@ -2772,3 +2772,15 @@
     justify-content: flex-start;
   }
 }
+
+/* Organization settings (OM4) ------------------------------------------------- */
+
+.unit-no-access {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.unit-type-field {
+  flex: 0 0 180px !important;
+  min-width: 0 !important;
+}

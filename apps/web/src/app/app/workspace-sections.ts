@@ -66,6 +66,14 @@ export const workspaceSections: WorkspaceSection[] = [
     requiresAnyPermission: ["ministry.read", "ministry.read.own"],
   },
   {
+    slug: "organization",
+    label: "Organization settings",
+    icon: "organization",
+    description: "Profile, time zone, branches and congregations.",
+    requiresAnyPermission: ["organization.profile.read"],
+    group: "administration",
+  },
+  {
     slug: "assignments",
     label: "Assignments and roles",
     icon: "assignments",
