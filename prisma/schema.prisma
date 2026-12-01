@@ -279,6 +279,10 @@ model Organization {
   type        OrganizationType
   status      OrganizationStatus @default(PENDING_SETUP)
   timezone    String             @default("Africa/Lusaka")
+  /// Profile (DEC-112); edited by Organization Administrators only.
+  contactEmail String?           @map("contact_email")
+  contactPhone String?           @map("contact_phone")
+  address      String?
   tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   auditEvents AuditEvent[]
   assignments OrganizationAssignment[]
@@ -612,4 +616,26 @@ model Event {
   @@index([tenantId, organizationId, startsAt], map: "events_org_start_idx")
   @@index([tenantId, ministryId], map: "events_ministry_idx")
   @@map("events")
+}
+
+// Organization relationships (DEC-113, DEC-114; migration
+// 20261201140000_organization_management). Foreign keys to organizations and
+// accounts, the one-current-parent index and RLS live in the migration.
+enum OrganizationRelationshipType {
+  OPERATES_BRANCH
+  CONTAINS_CONGREGATION
+}
+
+model OrganizationRelationship {
+  id                   String                       @id @default(uuid()) @db.Uuid
+  tenantId             String                       @map("tenant_id") @db.Uuid
+  parentOrganizationId String                       @map("parent_organization_id") @db.Uuid
+  childOrganizationId  String                       @map("child_organization_id") @db.Uuid
+  relationshipType     OrganizationRelationshipType @map("relationship_type")
+  createdByAccountId   String?                      @map("created_by_account_id") @db.Uuid
+  createdAt            DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  endedAt              DateTime?                    @map("ended_at") @db.Timestamptz(6)
+
+  @@index([tenantId, parentOrganizationId], map: "organization_relationships_parent_idx")
+  @@map("organization_relationships")
 }

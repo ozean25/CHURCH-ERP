@@ -62,8 +62,13 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
 
     tenantIds = [randomUUID(), randomUUID()];
     organizationIds = [randomUUID(), randomUUID()];
+    // Tenants and organizations are created only by operator tooling: the
+    // runtime role may not insert them (migration
+    // 20261201140000_organization_management).
+    const seeder = new PrismaClient({ datasources: { db: { url: setupDatabaseUrl! } } });
     for (let index = 0; index < tenantIds.length; index += 1) {
-      await runtime.withTenant(tenantIds[index], async (transaction) => {
+      await seeder.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT set_config('app.assignment_admin', 'true', true)`;
         await transaction.tenant.create({
           data: {
             id: tenantIds[index],
@@ -82,6 +87,7 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
         });
       });
     }
+    await seeder.$disconnect();
   });
 
   afterAll(async () => {
@@ -180,24 +186,35 @@ describe.skipIf(!integrationTestsEnabled)('tenant isolation (PostgreSQL)', () =>
       ),
     ).rejects.toThrow();
 
+    // Organizations are never deleted by the application, and only an
+    // organization's own MFA Administrator may edit its profile, so these
+    // match nothing (another tenant) or are refused outright.
     const updated = await client.withTenant(tenantIds[0], (transaction) =>
       transaction.organization.updateMany({
         where: { id: foreignOrganization },
         data: { name: 'Unauthorized update' },
       }),
     );
-    const deleted = await client.withTenant(tenantIds[0], (transaction) =>
-      transaction.organization.deleteMany({
-        where: { id: foreignOrganization },
-      }),
-    );
+    expect(updated.count).toBe(0);
+    for (const id of [foreignOrganization, organizationIds[0]]) {
+      await expect(
+        client.withTenant(tenantIds[0], (transaction) => transaction.organization.deleteMany({ where: { id } })),
+      ).rejects.toThrow(/permission denied/);
+    }
+    await expect(
+      client.withTenant(tenantIds[0], (transaction) =>
+        transaction.organization.updateMany({ where: { id: organizationIds[0] }, data: { status: 'SUSPENDED' } }),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      client.withTenant(tenantIds[0], (transaction) =>
+        transaction.tenant.create({ data: { name: 'Unauthorized tenant', status: 'ACTIVE' } }),
+      ),
+    ).rejects.toThrow(/permission denied/);
     const ownOrganizations = await client.withTenant(
       tenantIds[0],
       (transaction) => transaction.organization.findMany(),
     );
-
-    expect(updated.count).toBe(0);
-    expect(deleted.count).toBe(0);
     expect(ownOrganizations.map(({ id }) => id)).toEqual([organizationIds[0]]);
   });
 
